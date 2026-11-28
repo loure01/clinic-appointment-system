@@ -103,7 +103,7 @@ require_once 'includes/header.php';
             </div>
 
             <h1 class="text-4xl sm:text-5xl lg:text-6xl font-extrabold tracking-tight text-slate-900 leading-[1.1]">
-                Your Health<br>
+                Your Health,<br>
                 <span class="text-emerald-600">Our Priority</span>
             </h1>
 

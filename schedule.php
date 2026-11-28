@@ -1,4 +1,6 @@
 <?php
+date_default_timezone_set('Asia/Manila');
+
 require_once 'config/db.php';
 require_once 'includes/departments.php';
 require_once 'includes/doctors.php';
@@ -9,6 +11,14 @@ require_once 'includes/mailer.php';
 $booking_error = '';
 $booked_ticket = null;
 $email_sent    = false;
+
+$defaultDoctorPhones = [
+    1 => '0917-531-2401',
+    2 => '0918-642-3502',
+    3 => '0927-753-4603',
+    4 => '0939-864-5704',
+    5 => '0956-975-6805',
+];
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['confirm_modal_booking'])) {
     $name      = trim($_POST['patient_name'] ?? '');
@@ -35,20 +45,26 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['confirm_modal_booking
             if ($patient_id) {
                 $appt_id = createAppointment($conn, $patient_id, $doctor_id, $date, $time);
                 if ($appt_id) {
-                    $pay_stmt = $conn->prepare("INSERT INTO payments (appointment_id, amount, payment_status) VALUES (?, ?, 'Paid')");
+                    $pay_stmt = $conn->prepare("INSERT INTO payments (appointment_id, amount, payment_status) VALUES (?, ?, 'Unpaid')");
                     $pay_stmt->bind_param("id", $appt_id, $amount);
                     $pay_stmt->execute();
 
                     $doc_info = getDoctorById($conn, $doctor_id);
+                    $doc_phone = !empty($doc_info['phone'])
+                        ? $doc_info['phone']
+                        : ($defaultDoctorPhones[$doctor_id] ?? '0917-531-2401');
+
                     $booked_ticket = [
-                        'id'      => $appt_id,
-                        'patient' => $name,
-                        'email'   => $email,
-                        'doctor'  => $doc_info['name'],
-                        'dept'    => $doc_info['dept_name'],
-                        'date'    => $date,
-                        'time'    => $time,
-                        'amount'  => $amount
+                        'id'             => $appt_id,
+                        'patient'        => $name,
+                        'email'          => $email,
+                        'doctor'         => $doc_info['name'],
+                        'doctor_phone'   => $doc_phone,
+                        'dept'           => $doc_info['dept_name'],
+                        'date'           => $date,
+                        'time'           => $time,
+                        'amount'         => $amount,
+                        'payment_status' => 'Pay at Clinic'
                     ];
 
                     $email_sent = sendClinicPassEmail($booked_ticket);
@@ -60,12 +76,21 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['confirm_modal_booking
     }
 }
 
-$departments   = getAllDepartments($conn);
-$doctors       = getAllDoctors($conn);
+$departments = getAllDepartments($conn);
+$doctors     = getAllDoctors($conn);
+
+foreach ($doctors as &$doc) {
+    $dId = (int)($doc['doctor_id'] ?? 0);
+    if (empty($doc['phone'])) {
+        $doc['phone'] = $defaultDoctorPhones[$dId] ?? '0917-531-2401';
+    }
+}
+unset($doc);
+
 $bookedMap     = getUpcomingBookedMap($conn);
 $selected_dept = trim($_GET['dept'] ?? 'all');
 
-$page_title      = "Live Schedule - Clinic Appointment System";
+$page_title      = "Live Schedule - Holy Clinic";
 $load_booking_js = true;
 
 require_once 'includes/header.php';
@@ -83,13 +108,16 @@ require_once 'includes/header.php';
 
     <div class="panel" style="padding: 1.15rem 1.35rem; margin-bottom: 4.5rem;">
         <div class="matrix-topbar">
-            <div class="date-title-group">
-                <a href="index.php" class="icon-nav-btn" title="Back to Home" style="text-decoration: none; font-size: 0.85rem; width: auto; padding: 0 0.75rem;">&larr; Home</a>
+            <div class="date-title-group" style="flex-wrap: wrap;">
+                <a href="index" class="icon-nav-btn" title="Back to Home" style="text-decoration: none; font-size: 0.85rem; width: auto; padding: 0 0.75rem;">&larr; Home</a>
                 <svg style="width: 20px; height: 20px; color: #059669;" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
                     <path stroke-linecap="round" stroke-linejoin="round" d="M6.75 3v2.25M17.25 3v2.25M3 18.75V7.5a2.25 2.25 0 012.25-2.25h13.5A2.25 2.25 0 0121 7.5v11.25m-18 0A2.25 2.25 0 005.25 21h13.5A2.25 2.25 0 0021 18.75m-18 0v-7.5A2.25 2.25 0 015.25 9h13.5A2.25 2.25 0 0121 11.25v7.5"/>
                 </svg>
                 <h1 id="matrixDateHeading" style="font-size: 1.3rem; color: #0f172a; margin: 0;">Tue, Nov 17</h1>
                 <span id="todayBadge" class="today-pill">Today</span>
+                <span style="font-size: 0.78rem; font-weight: 600; color: #065f46; background: #ecfdf5; border: 1px solid #a7f3d0; padding: 0.2rem 0.65rem; border-radius: 999px;">
+                    08:00 AM – 05:00 PM
+                </span>
             </div>
 
             <div class="slot-legend" style="margin: 0;">
@@ -154,7 +182,7 @@ require_once 'includes/header.php';
                 <div class="modal-progress-fill" id="modalProgressFill" style="width: 50%;"></div>
             </div>
 
-            <form method="POST" action="schedule.php" id="modalBookingForm">
+            <form method="POST" action="schedule" id="modalBookingForm">
                 <input type="hidden" name="doctor_id" id="modalDoctorId">
                 <input type="hidden" name="appointment_date" id="modalDate">
                 <input type="hidden" name="appointment_time" id="modalTime">
@@ -164,26 +192,27 @@ require_once 'includes/header.php';
                         <div class="summary-section-title">CONSULTATION SUMMARY</div>
                         <div class="summary-row">
                             <span>Specialist</span>
-                            <strong id="sumDoctor">—</strong>
+                            <div style="text-align: right;">
+                                <strong id="sumDoctor">—</strong>
+                                <div id="sumDoctorPhone" style="font-size: 0.78rem; color: #059669; font-weight: 600;"></div>
+                            </div>
                         </div>
                         <div class="summary-row">
                             <span>Department</span>
                             <span class="badge" id="sumDept">—</span>
                         </div>
                         <div class="summary-row">
-                            <span>Date</span>
-                            <strong id="sumDate">—</strong>
-                        </div>
-                        <div class="summary-row">
-                            <span>Time Slot</span>
-                            <div>
+                            <span>Date &amp; Time</span>
+                            <div style="text-align: right;">
+                                <strong id="sumDate" style="color: #059669;">—</strong>
+                                <span style="color: #94a3b8; margin: 0 4px;">•</span>
                                 <strong id="sumTime">—</strong>
                                 <span class="duration-pill">1 hr</span>
                             </div>
                         </div>
                         <div class="summary-total-row">
                             <span>Consultation Fee</span>
-                            <strong style="font-size: 1.2rem; color: #0f172a;">₱500</strong>
+                            <strong style="font-size: 1.2rem; color: #0f172a;">₱500 <span style="font-size: 0.78rem; font-weight: 600; color: #64748b;">(Pay at Clinic)</span></strong>
                         </div>
                     </div>
 
@@ -212,8 +241,8 @@ require_once 'includes/header.php';
                         <div class="summary-row"><span>Email</span><strong id="revEmail">—</strong></div>
                         <div class="summary-row"><span>Phone</span><strong id="revPhone">—</strong></div>
                         <div class="summary-row"><span>Specialist</span><strong id="revDoctor">—</strong></div>
-                        <div class="summary-row"><span>Schedule</span><strong id="revSchedule" style="color: #0f62fe;">—</strong></div>
-                        <div class="summary-total-row"><span>Consultation Fee</span><strong>₱500.00</strong></div>
+                        <div class="summary-row"><span>Date &amp; Time</span><strong id="revSchedule" style="color: #0f62fe;">—</strong></div>
+                        <div class="summary-total-row"><span>Consultation Fee</span><strong>₱500.00 (Pay at Clinic)</strong></div>
                     </div>
 
                     <div class="modal-footer">
@@ -246,9 +275,17 @@ require_once 'includes/header.php';
             <div class="modal-body">
                 <div class="summary-box" style="background: #f8fafc; border-style: dashed;">
                     <div class="summary-row"><span>Patient</span><strong><?= htmlspecialchars($booked_ticket['patient']) ?></strong></div>
-                    <div class="summary-row"><span>Specialist</span><strong><?= htmlspecialchars($booked_ticket['doctor']) ?> (<?= htmlspecialchars($booked_ticket['dept']) ?>)</strong></div>
-                    <div class="summary-row"><span>Date & Time</span><strong style="color:#0f62fe;"><?= htmlspecialchars($booked_ticket['date']) ?> @ <?= htmlspecialchars($booked_ticket['time']) ?></strong></div>
-                    <div class="summary-total-row"><span>Consultation Fee</span><strong>₱<?= number_format($booked_ticket['amount'], 2) ?></strong></div>
+                    <div class="summary-row">
+                        <span>Specialist</span>
+                        <div style="text-align: right;">
+                            <strong><?= htmlspecialchars($booked_ticket['doctor']) ?> (<?= htmlspecialchars($booked_ticket['dept']) ?>)</strong>
+                            <?php if (!empty($booked_ticket['doctor_phone'])): ?>
+                                <div style="font-size: 0.78rem; color: #059669;">📞 <?= htmlspecialchars($booked_ticket['doctor_phone']) ?></div>
+                            <?php endif; ?>
+                        </div>
+                    </div>
+                    <div class="summary-row"><span>Date &amp; Time</span><strong style="color:#0f62fe;"><?= htmlspecialchars($booked_ticket['date']) ?> @ <?= htmlspecialchars($booked_ticket['time']) ?></strong></div>
+                    <div class="summary-total-row"><span>Consultation Fee</span><strong>₱<?= number_format($booked_ticket['amount'], 2) ?> (Pay at Clinic)</strong></div>
                 </div>
                 <p style="font-size: 0.85rem; color: #475569; text-align: center; margin: 1rem 0 0 0;">
                     Please check your Gmail (<strong><?= htmlspecialchars($booked_ticket['email']) ?></strong>) for your official Clinic Pass, Google Calendar link, and cancellation link.
@@ -268,6 +305,48 @@ document.addEventListener('DOMContentLoaded', () => {
     const deptSelect = document.getElementById('deptFilterSelect');
     if (deptSelect && deptSelect.value !== 'all') {
         deptSelect.dispatchEvent(new Event('change'));
+    }
+
+    const bookingApp = document.getElementById('bookingApp');
+    if (bookingApp) {
+        const doctorsList = JSON.parse(bookingApp.dataset.doctors || '[]');
+        const matrixHead = document.getElementById('matrixHead');
+
+        const attachDoctorPhones = () => {
+            if (!matrixHead) return;
+            const headers = matrixHead.querySelectorAll('th');
+            headers.forEach((th) => {
+                if (th.dataset.phoneInjected === 'true') return;
+                const matchedDoc = doctorsList.find(d => d.name && th.textContent.includes(d.name));
+                if (matchedDoc && matchedDoc.phone) {
+                    const phoneLink = document.createElement('a');
+                    phoneLink.href = 'tel:' + matchedDoc.phone.replace(/[^0-9+]/g, '');
+                    phoneLink.textContent = '📞 ' + matchedDoc.phone;
+                    phoneLink.style.cssText = 'display:block; font-size:0.73rem; font-weight:600; color:#059669; text-decoration:none; margin-top:3px;';
+                    th.appendChild(phoneLink);
+                    th.dataset.phoneInjected = 'true';
+                }
+            });
+        };
+
+        attachDoctorPhones();
+        if (matrixHead) {
+            new MutationObserver(attachDoctorPhones).observe(matrixHead, { childList: true, subtree: true });
+        }
+
+        const openModalBtn = document.getElementById('openModalBtn');
+        if (openModalBtn) {
+            openModalBtn.addEventListener('click', () => {
+                setTimeout(() => {
+                    const docId = parseInt(document.getElementById('modalDoctorId')?.value || '0', 10);
+                    const docObj = doctorsList.find(d => parseInt(d.doctor_id, 10) === docId);
+                    const phoneEl = document.getElementById('sumDoctorPhone');
+                    if (phoneEl) {
+                        phoneEl.textContent = (docObj && docObj.phone) ? '📞 ' + docObj.phone : '';
+                    }
+                }, 30);
+            });
+        }
     }
 });
 </script>

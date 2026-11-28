@@ -1,2 +1,6 @@
 .DS_Store
 Thumbs.db
+config/db.php
+admin/config/db.php
+.vscode/sftp.json
+admin/.vscode/sftp.json 

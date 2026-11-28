@@ -1,8 +1,8 @@
 <?php
-require_once '../config/db.php';
-require_once '../includes/doctors.php';
-require_once '../includes/patients.php';
-require_once '../includes/appointments.php';
+require_once '/config/db.php';
+require_once '/includes/doctors.php';
+require_once '/includes/patients.php';
+require_once '/includes/appointments.php';
 
 $doctors   = getAllDoctors($conn);
 $bookedMap = getUpcomingBookedMap($conn);

@@ -32,7 +32,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['cancel_appointment_id
 
 $appointments = $patient ? getAppointmentsByPatient($conn, $patient['patient_id']) : [];
 
-$page_title = "Manage Appointments - Holy Clinic";
+$page_title = "Scheduled Visits - Holy Clinic";
 require_once __DIR__ . '/../includes/header.php';
 ?>
 
@@ -58,10 +58,10 @@ require_once __DIR__ . '/../includes/header.php';
 
     <div class="mb-6 flex flex-wrap items-center justify-between gap-4">
         <div>
-            <span class="text-xs font-bold uppercase tracking-wider text-emerald-600">Patient Visit Manager</span>
-            <h1 class="text-2xl sm:text-3xl font-extrabold text-slate-900 mt-1">My Appointments</h1>
+            <span class="text-xs font-bold uppercase tracking-wider text-emerald-600">Clinic Pass</span>
+            <h1 class="text-2xl sm:text-3xl font-extrabold text-slate-900 mt-1">Scheduled Visits</h1>
             <p class="text-sm text-slate-500 mt-1">
-                Showing scheduled consultations for <strong><?= htmlspecialchars($email) ?></strong>
+                Showing bookings for <strong><?= htmlspecialchars($email) ?></strong>
             </p>
         </div>
 

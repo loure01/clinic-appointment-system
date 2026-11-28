@@ -17,14 +17,7 @@ function sendClinicPassEmail($ticket) {
     $protocol  = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off') ? "https" : "http";
     $host      = $_SERVER['HTTP_HOST'];
     $magicLink = "{$protocol}://{$host}/patient/my_appointments?email=" . urlencode($ticket['email']);
-
-    $startTs   = strtotime($ticket['date'] . ' ' . $ticket['time']);
-    $endTs     = $startTs + 3600;
-    $gcalDates = gmdate('Ymd\THis\Z', $startTs) . '/' . gmdate('Ymd\THis\Z', $endTs);
-    $gcalUrl   = "https://calendar.google.com/calendar/render?action=TEMPLATE"
-               . "&text=" . urlencode("Clinic Consultation - " . $ticket['doctor'])
-               . "&dates=" . $gcalDates
-               . "&details=" . urlencode("Clinic Pass #{$passNumber}\nDepartment: {$ticket['dept']}\nConsultation Fee: PHP " . number_format($ticket['amount'], 2) . " ({$paymentStatus})");
+    $gcalUrl   = "{$protocol}://{$host}/add_to_calendar.php?id=" . (int)$ticket['id'];
 
     $htmlBody = "
     <div style='font-family: Segoe UI, Arial, sans-serif; max-width: 560px; margin: 0 auto; border: 1px solid #d1fae5; border-radius: 14px; overflow: hidden; background: #ffffff;'>

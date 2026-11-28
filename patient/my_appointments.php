@@ -66,7 +66,7 @@ require_once __DIR__ . '/../includes/header.php';
         </div>
 
         <a href="/schedule" class="inline-flex items-center justify-center px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs sm:text-sm shadow-sm transition">
-            + Book Another Visit
+             Book Again
         </a>
     </div>
 

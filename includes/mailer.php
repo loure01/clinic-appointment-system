@@ -7,23 +7,17 @@ require_once __DIR__ . '/PHPMailer/src/PHPMailer.php';
 require_once __DIR__ . '/PHPMailer/src/SMTP.php';
 
 function sendClinicPassEmail($ticket) {
+    date_default_timezone_set('Asia/Manila');
     $mail = new PHPMailer(true);
 
-    $passNumber   = str_pad($ticket['id'], 4, '0', STR_PAD_LEFT);
-    $friendlyDate = date('l, F j, Y', strtotime($ticket['date']));
+    $passNumber    = str_pad($ticket['id'], 4, '0', STR_PAD_LEFT);
+    $friendlyDate  = date('l, F j, Y', strtotime($ticket['date']));
+    $paymentStatus = $ticket['payment_status'] ?? 'Pay at Clinic';
 
     $protocol  = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off') ? "https" : "http";
     $host      = $_SERVER['HTTP_HOST'];
-    $baseDir   = rtrim(dirname($_SERVER['PHP_SELF']), '/\\');
-    $magicLink = "{$protocol}://{$host}{$baseDir}/patient/my_appointments.php?email=" . urlencode($ticket['email']);
-
-    $startTs   = strtotime($ticket['date'] . ' ' . $ticket['time']);
-    $endTs     = $startTs + 3600;
-    $gcalDates = gmdate('Ymd\THis\Z', $startTs) . '/' . gmdate('Ymd\THis\Z', $endTs);
-    $gcalUrl   = "https://calendar.google.com/calendar/render?action=TEMPLATE"
-               . "&text=" . urlencode("Clinic Consultation - " . $ticket['doctor'])
-               . "&dates=" . $gcalDates
-               . "&details=" . urlencode("Clinic Pass #{$passNumber}\nDepartment: {$ticket['dept']}\nFee Paid: PHP " . number_format($ticket['amount'], 2));
+    $magicLink = "{$protocol}://{$host}/patient/my_appointments?email=" . urlencode($ticket['email']);
+    $gcalUrl   = "{$protocol}://{$host}/add_to_calendar.php?id=" . (int)$ticket['id'];
 
     $htmlBody = "
     <div style='font-family: Segoe UI, Arial, sans-serif; max-width: 560px; margin: 0 auto; border: 1px solid #d1fae5; border-radius: 14px; overflow: hidden; background: #ffffff;'>
@@ -55,7 +49,7 @@ function sendClinicPassEmail($ticket) {
                     </tr>
                     <tr>
                         <td style='padding: 10px 0 0 0; border-top: 1px solid #e2e8f0; color: #064e3b; font-weight: 700;'>Consultation Fee</td>
-                        <td style='padding: 10px 0 0 0; border-top: 1px solid #e2e8f0; text-align: right; font-weight: 800; color: #064e3b;'>₱" . number_format($ticket['amount'], 2) . " (Paid)</td>
+                        <td style='padding: 10px 0 0 0; border-top: 1px solid #e2e8f0; text-align: right; font-weight: 800; color: #064e3b;'>₱" . number_format($ticket['amount'], 2) . " (" . htmlspecialchars($paymentStatus) . ")</td>
                     </tr>
                 </table>
             </div>

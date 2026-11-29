@@ -1,4 +1,6 @@
 <?php
+date_default_timezone_set('Asia/Manila');
+
 require_once 'config/db.php';
 require_once 'includes/departments.php';
 require_once 'includes/doctors.php';
@@ -6,8 +8,20 @@ require_once 'includes/doctors.php';
 $departments = getAllDepartments($conn);
 $doctors     = getAllDoctors($conn);
 
+$defaultDoctorPhones = [
+    1 => '0917-531-2401',
+    2 => '0918-642-3502',
+    3 => '0927-753-4603',
+    4 => '0939-864-5704',
+    5 => '0956-975-6805',
+];
+
 $doctorsByDept = [];
 foreach ($doctors as $doc) {
+    $dId = (int)($doc['doctor_id'] ?? 0);
+    if (empty($doc['phone'])) {
+        $doc['phone'] = $defaultDoctorPhones[$dId] ?? '0917-531-2401';
+    }
     $deptName = $doc['dept_name'] ?? 'General Medicine';
     $doctorsByDept[$deptName][] = $doc;
 }
@@ -74,49 +88,48 @@ require_once 'includes/header.php';
 </header>
 
 <section class="relative w-full overflow-hidden bg-gradient-to-r from-slate-50 via-emerald-50/50 to-teal-100/60 border-b border-slate-200/80">
-    <!-- Landscape Transparent Background Image Behind Text -->
-    <div class="absolute inset-0 bg-cover bg-right bg-no-repeat opacity-15 pointer-events-none"
-         style="background-image: url('images/holy_clinic.png');"></div>
+    <!-- Landscape Medical Banner Image -->
+    <img src="images/clinic_landscape.jpg"
+         alt=""
+         class="absolute inset-0 w-full h-full object-cover object-right pointer-events-none"
+         style="opacity: 0.85;">
 
-    <!-- Soft Left-to-Right Fade so Text Stays Sharp -->
-    <div class="absolute inset-0 bg-gradient-to-r from-white/95 via-white/80 to-white/30 pointer-events-none"></div>
+    <!-- Soft Left-Only Fade so Dark Text Stays Sharp -->
+    <div class="absolute inset-0 bg-gradient-to-r from-white/90 via-white/50 to-transparent pointer-events-none"></div>
 
-    <div class="relative z-10 w-full max-w-7xl mx-auto px-6 sm:px-10 py-14 md:py-20">
-        <div class="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-10">
-            <div class="max-w-xl space-y-6">
-                <div class="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-white border border-emerald-200 text-emerald-800 text-xs font-semibold shadow-xs">
-                    <span class="w-2 h-2 rounded-full bg-emerald-600"></span>
-                    Trusted Care. Better Health.
-                </div>
-
-                <h1 class="text-4xl sm:text-5xl lg:text-6xl font-extrabold tracking-tight text-slate-900 leading-[1.1]">
-                    Your Health<br>
-                    <span class="text-emerald-600">Our Priority</span>
-                </h1>
-
-                <p class="text-slate-600 text-base sm:text-lg leading-relaxed">
-                    Good care starts with people who genuinely care. Stop by for a visit or book a time with one of our doctors, we’re always happy to help.
-                </p>
-
-                <div class="flex flex-wrap items-center gap-4 pt-2">
-                    <a href="schedule.php" class="inline-flex items-center justify-center px-8 py-4 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-sm sm:text-base shadow-md shadow-emerald-600/20 transition">
-                        Book Appointment
-                    </a>
-                    <a href="#ourServicesSection" class="inline-flex items-center justify-center px-8 py-4 rounded-xl bg-white hover:bg-slate-50 text-slate-700 font-semibold text-sm sm:text-base border border-slate-300 transition">
-                        Our Services
-                    </a>
-                </div>
+    <div class="relative z-10 w-full max-w-7xl mx-auto px-6 sm:px-10 py-14 md:py-20 flex justify-center">
+        <!-- Centered Frosted White Card -->
+        <div class="w-full max-w-2xl text-center space-y-6 bg-white/85 backdrop-blur-md p-7 sm:p-10 rounded-3xl shadow-lg border border-white/60">
+            <div class="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-semibold">
+                <span class="w-2 h-2 rounded-full bg-emerald-600"></span>
+                Trusted Care. Better Health.
             </div>
 
-            <!-- Compact 24/7 Support Badge -->
-            <div class="self-start lg:self-end bg-white/90 backdrop-blur-xs rounded-xl shadow-lg border border-slate-100 px-5 py-3.5 text-center">
-                <div class="w-9 h-9 mx-auto mb-1 rounded-full bg-emerald-50 text-emerald-600 flex items-center justify-center">
-                    <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <h1 class="text-4xl sm:text-5xl lg:text-6xl font-extrabold tracking-tight text-slate-900 leading-[1.1]">
+                Your Health,<br>
+                <span class="text-emerald-600">Our Priority</span>
+            </h1>
+
+            <p class="text-slate-700 text-base sm:text-lg leading-relaxed max-w-xl mx-auto">
+                Good care starts with people who genuinely care. Stop by for a visit or book a time with one of our doctors, we’re always happy to help.
+            </p>
+
+            <div class="flex flex-wrap items-center justify-center gap-3.5 pt-2">
+                <a href="schedule.php" class="inline-flex items-center justify-center px-7 py-4 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-sm sm:text-base shadow-md shadow-emerald-600/20 transition">
+                    Book Appointment
+                </a>
+                <a href="#ourServicesSection" class="inline-flex items-center justify-center px-7 py-4 rounded-xl bg-white hover:bg-slate-50 text-slate-700 font-semibold text-sm sm:text-base border border-slate-300 transition">
+                    Our Services
+                </a>
+                <button type="button"
+                        onclick="openEmergencyModal()"
+                        title="Click to call 24/7 Emergency Support"
+                        class="inline-flex items-center justify-center gap-2 px-6 py-4 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-800 font-bold text-sm sm:text-base border border-emerald-200 cursor-pointer transition">
+                    <svg class="w-4 h-4 text-emerald-600 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
                         <path stroke-linecap="round" stroke-linejoin="round" d="M2.25 6.75c0 8.284 6.716 15 15 15h2.25a2.25 2.25 0 002.25-2.25v-1.372c0-.516-.351-.966-.852-1.091l-4.423-1.106c-.44-.11-.902.055-1.173.417l-.97 1.293c-.282.376-.769.542-1.21.38a12.035 12.035 0 01-7.143-7.143c-.162-.441.004-.928.38-1.21l1.293-.97c.363-.271.527-.734.417-1.173L6.963 3.102a1.125 1.125 0 00-1.091-.852H4.5A2.25 2.25 0 002.25 4.5v2.25z"/>
                     </svg>
-                </div>
-                <div class="text-base font-extrabold text-slate-900 leading-tight">24/7</div>
-                <div class="text-[11px] text-slate-500 leading-tight">Emergency<br>Support</div>
+                    <span>24/7 Emergency Support</span>
+                </button>
             </div>
         </div>
     </div>
@@ -159,7 +172,12 @@ require_once 'includes/header.php';
                             <div class="space-y-2">
                                 <?php foreach ($assignedDoctors as $doc): ?>
                                     <div class="flex items-center justify-between text-xs sm:text-sm bg-slate-50 px-3.5 py-2 rounded-lg">
-                                        <span class="font-semibold text-slate-800"><?= htmlspecialchars($doc['name']) ?></span>
+                                        <div>
+                                            <div class="font-semibold text-slate-800"><?= htmlspecialchars($doc['name']) ?></div>
+                                            <a href="tel:<?= preg_replace('/[^0-9+]/', '', $doc['phone']) ?>" class="text-[11px] text-emerald-700 hover:underline no-underline">
+                                                📞 <?= htmlspecialchars($doc['phone']) ?>
+                                            </a>
+                                        </div>
                                         <span class="text-emerald-600 font-semibold">₱500</span>
                                     </div>
                                 <?php endforeach; ?>
@@ -175,28 +193,27 @@ require_once 'includes/header.php';
 
     <section id="howItWorksSection" class="scroll-mt-24 bg-white rounded-3xl border border-slate-200/80 p-8 md:p-12 shadow-sm">
         <div class="text-center max-w-2xl mx-auto mb-10">
-            <span class="text-xs font-bold tracking-wider uppercase text-emerald-600">Simple Process</span>
-            <h2 class="text-3xl font-extrabold text-slate-900 mt-1">How It Works</h2>
+            <h2 class="text-3xl font-extrabold text-slate-900">How It Works</h2>
             <div class="w-14 h-1 bg-emerald-600 rounded-full mx-auto mt-3"></div>
         </div>
 
         <div class="grid grid-cols-1 md:grid-cols-3 gap-7">
             <div class="p-6 rounded-2xl bg-slate-50 border border-slate-100">
                 <div class="w-10 h-10 rounded-full bg-emerald-600 text-white font-extrabold text-sm flex items-center justify-center mb-4">1</div>
-                <h3 class="text-base font-bold text-slate-900 mb-1.5">Pick a Date & Specialist</h3>
-                <p class="text-sm text-slate-500 leading-relaxed">Open the live schedule matrix to view open 1-hour time slots across all departments.</p>
+                <h3 class="text-base font-bold text-slate-900 mb-1.5">Choose a Doctor &amp; Time</h3>
+                <p class="text-sm text-slate-500 leading-relaxed">Check our weekday schedule to see which doctors are open and pick a 1-hour slot that fits your day.</p>
             </div>
 
             <div class="p-6 rounded-2xl bg-slate-50 border border-slate-100">
                 <div class="w-10 h-10 rounded-full bg-emerald-600 text-white font-extrabold text-sm flex items-center justify-center mb-4">2</div>
-                <h3 class="text-base font-bold text-slate-900 mb-1.5">Confirm Your Details</h3>
-                <p class="text-sm text-slate-500 leading-relaxed">Enter your name, Gmail address, and mobile number in a quick two-step confirmation popup.</p>
+                <h3 class="text-base font-bold text-slate-900 mb-1.5">Fill In Your Details</h3>
+                <p class="text-sm text-slate-500 leading-relaxed">Type your name, email address, and phone number to reserve your visit.</p>
             </div>
 
             <div class="p-6 rounded-2xl bg-slate-50 border border-slate-100">
                 <div class="w-10 h-10 rounded-full bg-emerald-600 text-white font-extrabold text-sm flex items-center justify-center mb-4">3</div>
-                <h3 class="text-base font-bold text-slate-900 mb-1.5">Receive Your Clinic Pass</h3>
-                <p class="text-sm text-slate-500 leading-relaxed">Get an instant digital pass in your Gmail with a Google Calendar invite and easy cancellation link.</p>
+                <h3 class="text-base font-bold text-slate-900 mb-1.5">Get Your Clinic Pass</h3>
+                <p class="text-sm text-slate-500 leading-relaxed">Check your email for your booking pass, calendar reminder, and a link in case you need to cancel.</p>
             </div>
         </div>
     </section>
@@ -205,9 +222,9 @@ require_once 'includes/header.php';
         <div class="bg-emerald-900 text-white rounded-2xl p-7 flex flex-col justify-between">
             <div>
                 <span class="text-xs font-bold uppercase tracking-wider text-emerald-300">Consultation Rate</span>
-                <h3 class="text-2xl font-extrabold mt-1">Transparent Flat Fee</h3>
+                <h3 class="text-2xl font-extrabold mt-1">Consultation Fee</h3>
+                <p class="text-sm text-emerald-100/90 mt-1">₱500 rate for a 1-hour doctor visit, payable at the clinic.</p>
                 <div class="text-4xl font-black text-emerald-300 my-4">₱500 <span class="text-xs font-normal text-emerald-100">/ session</span></div>
-                <p class="text-sm text-emerald-100/90 leading-relaxed">Standard 1-hour specialist consultation with zero hidden booking charges.</p>
             </div>
         </div>
 
@@ -225,10 +242,6 @@ require_once 'includes/header.php';
                 <li class="flex items-center gap-3">
                     <span class="w-5 h-5 rounded-full bg-emerald-100 text-emerald-700 flex items-center justify-center text-xs font-bold">✓</span>
                     Patient-First Care Approach
-                </li>
-                <li class="flex items-center gap-3">
-                    <span class="w-5 h-5 rounded-full bg-emerald-100 text-emerald-700 flex items-center justify-center text-xs font-bold">✓</span>
-                    No Account Password Required
                 </li>
             </ul>
         </div>
@@ -250,5 +263,54 @@ require_once 'includes/header.php';
     </section>
 
 </main>
+
+<!-- 24/7 Emergency Support Modal -->
+<div id="emergencyModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-900/60 backdrop-blur-xs p-4" style="display: none;">
+    <div class="bg-white rounded-3xl border-t-4 border-emerald-600 max-w-md w-full p-6 sm:p-7 shadow-2xl">
+        <div class="flex items-start justify-between gap-4">
+            <div>
+                <span class="inline-block px-2.5 py-1 rounded-full bg-emerald-100 text-emerald-800 text-xs font-extrabold uppercase tracking-wide">
+                    24/7 Emergency Support
+                </span>
+                <h3 class="text-xl font-extrabold text-slate-900 mt-2">Holy Clinic Hotline</h3>
+                <p class="text-xs text-slate-500 mt-1">Tap any number below to call our Davao City triage desk directly.</p>
+            </div>
+            <button type="button" onclick="closeEmergencyModal()" class="text-slate-400 hover:text-slate-700 text-2xl leading-none bg-transparent border-0 cursor-pointer">&times;</button>
+        </div>
+
+        <div class="mt-5 space-y-3">
+            <a href="tel:+63822245500" class="flex items-center justify-between p-4 rounded-2xl bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 no-underline transition">
+                <div>
+                    <div class="text-xs font-bold text-emerald-700 uppercase">Davao City Emergency Landline</div>
+                    <div class="text-lg font-extrabold text-slate-900 mt-0.5">(082) 224-5500</div>
+                </div>
+                <span class="px-3.5 py-2 rounded-xl bg-emerald-600 text-white font-bold text-xs">Call Now</span>
+            </a>
+
+            <a href="tel:+639178429100" class="flex items-center justify-between p-4 rounded-2xl bg-slate-50 hover:bg-slate-100 border border-slate-200 no-underline transition">
+                <div>
+                    <div class="text-xs font-bold text-slate-600 uppercase">24/7 Mobile Hotline (Globe / TM)</div>
+                    <div class="text-lg font-extrabold text-slate-900 mt-0.5">0917-842-9100</div>
+                </div>
+                <span class="px-3.5 py-2 rounded-xl bg-slate-900 text-white font-bold text-xs">Call Now</span>
+            </a>
+        </div>
+
+        <button type="button" onclick="closeEmergencyModal()" class="mt-5 w-full py-3 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-bold text-sm border-0 cursor-pointer transition">
+            Close
+        </button>
+    </div>
+</div>
+
+<script>
+function openEmergencyModal() {
+    const modal = document.getElementById('emergencyModal');
+    if (modal) modal.style.display = 'flex';
+}
+function closeEmergencyModal() {
+    const modal = document.getElementById('emergencyModal');
+    if (modal) modal.style.display = 'none';
+}
+</script>
 
 <?php require_once 'includes/footer.php'; ?>

@@ -81,6 +81,76 @@ function getUpcomingBookedMap($conn) {
     return $map;
 }
 
+
+function getAppointmentsByPatient($conn, $patient_id) {
+
+    $stmt = $conn->prepare(
+        "SELECT
+            appointments.*,
+            doctors.name AS doctor_name,
+            departments.name AS dept_name
+         FROM appointments
+         INNER JOIN doctors
+            ON appointments.doctor_id = doctors.doctor_id
+         LEFT JOIN departments
+            ON doctors.department_id = departments.department_id
+         WHERE appointments.patient_id = ?
+         ORDER BY appointments.appointment_date DESC, appointments.appointment_time DESC"
+    );
+
+    $stmt->bind_param("i", $patient_id);
+    $stmt->execute();
+
+    $result = $stmt->get_result();
+    $appointments = [];
+
+    if ($result) {
+        while ($row = $result->fetch_assoc()) {
+            $row['dept_name'] = $row['dept_name'] ?? 'General';
+            $appointments[] = $row;
+        }
+    }
+
+    return $appointments;
+}
+
+
+function cancelAppointment($conn, $appointment_id, $patient_id) {
+
+    date_default_timezone_set('Asia/Manila');
+
+    $stmt = $conn->prepare(
+        "SELECT appointment_date, appointment_time, status
+         FROM appointments
+         WHERE appointment_id = ? AND patient_id = ?
+         LIMIT 1"
+    );
+
+    $stmt->bind_param("ii", $appointment_id, $patient_id);
+    $stmt->execute();
+    $result = $stmt->get_result();
+    $appt = $result ? $result->fetch_assoc() : null;
+
+    if (!$appt || ($appt['status'] ?? 'Booked') !== 'Booked') {
+        return false;
+    }
+
+    // Enforce the 2-hour cancellation rule in Philippine time
+    $apptTimestamp = strtotime($appt['appointment_date'] . ' ' . $appt['appointment_time']);
+    if (($apptTimestamp - time()) <= 7200) {
+        return false;
+    }
+
+    $update = $conn->prepare(
+        "UPDATE appointments
+         SET status = 'Cancelled'
+         WHERE appointment_id = ? AND patient_id = ?"
+    );
+
+    $update->bind_param("ii", $appointment_id, $patient_id);
+    return $update->execute();
+}
+
 // ==========================================
 // NEW FUNCTIONS FOR PATIENT DASHBOARD
 // ==========================================

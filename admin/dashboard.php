@@ -14,9 +14,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['update_status'])) {
     $new_status = $_POST['status'];
 
     if (in_array($new_status, ['Booked', 'Completed', 'Cancelled'])) {
-        $stmt = $conn->prepare("UPDATE appointments SET status = ? WHERE appointment_id = ?");
+        $stmt = $conn->prepare("UPDATE appointments SET status = ? WHERE appointment_id = ? AND status = 'Booked'");
         $stmt->bind_param("si", $new_status, $appt_id);
-        if ($stmt->execute()) {
+        if ($stmt->execute() && $stmt->affected_rows > 0) {
+            if ($new_status === 'Completed') {
+                $pay_stmt = $conn->prepare("UPDATE payments SET payment_status = 'Paid' WHERE appointment_id = ?");
+                $pay_stmt->bind_param("i", $appt_id);
+                $pay_stmt->execute();
+            }
             $message = "Appointment #" . str_pad($appt_id, 4, '0', STR_PAD_LEFT) . " updated to " . $new_status . ".";
         }
     }
@@ -37,7 +42,7 @@ $query = "
         d.name AS doctor_name,
         dept.name AS dept_name,
         COALESCE(pay.amount, 500.00) AS amount,
-        COALESCE(pay.payment_status, 'Paid') AS payment_status
+        COALESCE(pay.payment_status, 'Unpaid') AS payment_status
     FROM appointments a
     JOIN patients p ON a.patient_id = p.patient_id
     JOIN doctors d ON a.doctor_id = d.doctor_id
@@ -80,6 +85,8 @@ $stats_res = $conn->query("
 ");
 $stats = $stats_res->fetch_assoc();
 
+$dateParam = $filter_date !== '' ? '&date=' . urlencode($filter_date) : '';
+
 $page_title = "Staff Dashboard - Clinic Appointment System";
 require_once 'includes/header.php';
 ?>
@@ -100,27 +107,57 @@ require_once 'includes/header.php';
     <?php endif; ?>
 
     <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 1rem; margin-bottom: 1.5rem;">
-        <div class="card" style="margin: 0; border-left: 4px solid #064e3b; padding: 1.15rem;">
-            <span style="font-size: 0.78rem; font-weight: 700; color: #64748b; text-transform: uppercase;">Total Consultations</span>
+        <a href="dashboard.php?status=all<?= $dateParam ?>#appointmentsTable"
+           class="card"
+           style="margin: 0; border-left: 4px solid #064e3b; padding: 1.15rem; text-decoration: none; display: block; transition: transform 0.15s, box-shadow 0.15s; <?= $filter_status === 'all' ? 'background: #f0fdf4; box-shadow: 0 4px 12px rgba(6, 78, 59, 0.12);' : '' ?>">
+            <div style="display: flex; justify-content: space-between; align-items: center;">
+                <span style="font-size: 0.78rem; font-weight: 700; color: #64748b; text-transform: uppercase;">Total Consultations</span>
+                <span style="font-size: 0.72rem; font-weight: 700; color: #064e3b;">View &rarr;</span>
+            </div>
             <div style="font-size: 1.75rem; font-weight: 800; color: #064e3b; margin-top: 0.25rem;"><?= (int)$stats['total'] ?></div>
-        </div>
-        <div class="card" style="margin: 0; border-left: 4px solid #10b981; padding: 1.15rem;">
-            <span style="font-size: 0.78rem; font-weight: 700; color: #64748b; text-transform: uppercase;">Active Bookings</span>
+        </a>
+
+        <a href="dashboard.php?status=Booked<?= $dateParam ?>#appointmentsTable"
+           class="card"
+           style="margin: 0; border-left: 4px solid #10b981; padding: 1.15rem; text-decoration: none; display: block; transition: transform 0.15s, box-shadow 0.15s; <?= $filter_status === 'Booked' ? 'background: #ecfdf5; box-shadow: 0 4px 12px rgba(16, 185, 129, 0.15);' : '' ?>">
+            <div style="display: flex; justify-content: space-between; align-items: center;">
+                <span style="font-size: 0.78rem; font-weight: 700; color: #64748b; text-transform: uppercase;">Active Bookings</span>
+                <span style="font-size: 0.72rem; font-weight: 700; color: #059669;">View &rarr;</span>
+            </div>
             <div style="font-size: 1.75rem; font-weight: 800; color: #059669; margin-top: 0.25rem;"><?= (int)$stats['booked'] ?></div>
-        </div>
-        <div class="card" style="margin: 0; border-left: 4px solid #047857; padding: 1.15rem;">
-            <span style="font-size: 0.78rem; font-weight: 700; color: #64748b; text-transform: uppercase;">Completed</span>
+        </a>
+
+        <a href="dashboard.php?status=Completed<?= $dateParam ?>#appointmentsTable"
+           class="card"
+           style="margin: 0; border-left: 4px solid #047857; padding: 1.15rem; text-decoration: none; display: block; transition: transform 0.15s, box-shadow 0.15s; <?= $filter_status === 'Completed' ? 'background: #ecfdf5; box-shadow: 0 4px 12px rgba(4, 120, 87, 0.15);' : '' ?>">
+            <div style="display: flex; justify-content: space-between; align-items: center;">
+                <span style="font-size: 0.78rem; font-weight: 700; color: #64748b; text-transform: uppercase;">Completed</span>
+                <span style="font-size: 0.72rem; font-weight: 700; color: #047857;">View &rarr;</span>
+            </div>
             <div style="font-size: 1.75rem; font-weight: 800; color: #047857; margin-top: 0.25rem;"><?= (int)$stats['completed'] ?></div>
-        </div>
-        <div class="card" style="margin: 0; border-left: 4px solid #ef4444; padding: 1.15rem;">
-            <span style="font-size: 0.78rem; font-weight: 700; color: #64748b; text-transform: uppercase;">Cancelled</span>
+        </a>
+
+        <a href="dashboard.php?status=Cancelled<?= $dateParam ?>#appointmentsTable"
+           class="card"
+           style="margin: 0; border-left: 4px solid #ef4444; padding: 1.15rem; text-decoration: none; display: block; transition: transform 0.15s, box-shadow 0.15s; <?= $filter_status === 'Cancelled' ? 'background: #fef2f2; box-shadow: 0 4px 12px rgba(239, 68, 68, 0.15);' : '' ?>">
+            <div style="display: flex; justify-content: space-between; align-items: center;">
+                <span style="font-size: 0.78rem; font-weight: 700; color: #64748b; text-transform: uppercase;">Cancelled</span>
+                <span style="font-size: 0.72rem; font-weight: 700; color: #dc2626;">View &rarr;</span>
+            </div>
             <div style="font-size: 1.75rem; font-weight: 800; color: #dc2626; margin-top: 0.25rem;"><?= (int)$stats['cancelled'] ?></div>
-        </div>
+        </a>
     </div>
 
-    <div class="panel">
+    <div class="panel" id="appointmentsTable">
         <div class="panel-header" style="flex-wrap: wrap;">
-            <h2>Patient Appointments</h2>
+            <h2>
+                Patient Appointments
+                <?php if ($filter_status !== 'all'): ?>
+                    <span style="font-size: 0.85rem; font-weight: 600; color: #059669; margin-left: 0.4rem;">
+                        (<?= htmlspecialchars($filter_status === 'Booked' ? 'Active Bookings' : $filter_status) ?>)
+                    </span>
+                <?php endif; ?>
+            </h2>
             <form method="GET" action="dashboard.php" style="display: flex; gap: 0.6rem; flex-wrap: wrap; align-items: center;">
                 <input type="date" name="date" value="<?= htmlspecialchars($filter_date) ?>" style="padding: 0.45rem 0.75rem;">
                 <select name="status" style="padding: 0.45rem 0.75rem;">
@@ -182,15 +219,21 @@ require_once 'includes/header.php';
                                     <span class="<?= $badge_class ?>"><?= htmlspecialchars($row['status']) ?></span>
                                 </td>
                                 <td>
-                                    <form method="POST" action="dashboard.php" style="display: flex; gap: 0.4rem; align-items: center;">
-                                        <input type="hidden" name="appointment_id" value="<?= $row['appointment_id'] ?>">
-                                        <select name="status" style="width: auto; margin: 0; padding: 0.35rem 0.5rem; font-size: 0.82rem;">
-                                            <option value="Booked" <?= $row['status'] === 'Booked' ? 'selected' : '' ?>>Booked</option>
-                                            <option value="Completed" <?= $row['status'] === 'Completed' ? 'selected' : '' ?>>Completed</option>
-                                            <option value="Cancelled" <?= $row['status'] === 'Cancelled' ? 'selected' : '' ?>>Cancelled</option>
-                                        </select>
-                                        <button type="submit" name="update_status" class="btn" style="padding: 0.38rem 0.75rem; font-size: 0.8rem;">Save</button>
-                                    </form>
+                                    <?php if ($row['status'] === 'Booked'): ?>
+                                        <form method="POST" action="dashboard.php" style="display: flex; gap: 0.4rem; align-items: center;">
+                                            <input type="hidden" name="appointment_id" value="<?= $row['appointment_id'] ?>">
+                                            <select name="status" style="width: auto; margin: 0; padding: 0.35rem 0.5rem; font-size: 0.82rem;">
+                                                <option value="Booked" selected>Booked</option>
+                                                <option value="Completed">Completed</option>
+                                                <option value="Cancelled">Cancelled</option>
+                                            </select>
+                                            <button type="submit" name="update_status" class="btn" style="padding: 0.38rem 0.75rem; font-size: 0.8rem;">Save</button>
+                                        </form>
+                                    <?php elseif ($row['status'] === 'Completed'): ?>
+                                        <span style="font-size: 0.8rem; font-weight: 600; color: #047857;">✓ Paid &amp; Done</span>
+                                    <?php else: ?>
+                                        <span style="font-size: 0.8rem; color: #94a3b8; font-style: italic;">Cancelled</span>
+                                    <?php endif; ?>
                                 </td>
                             </tr>
                         <?php endforeach; ?>

@@ -29,13 +29,19 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['confirm_modal_booking
     $time      = trim($_POST['appointment_time'] ?? '');
     $amount    = 500.00;
 
-  $day_of_week = date('N', strtotime($date));
+    $day_of_week   = date('N', strtotime($date));
+    $slotTimestamp = strtotime($date . ' ' . $time);
+
     if ($day_of_week >= 6) {
         $booking_error = "Clinic is closed on Saturdays and Sundays.";
     } elseif ($name === '' || $email === '' || $phone === '' || $time === '') {
         $booking_error = "Please complete all patient information fields.";
     } elseif (!preg_match('/^\d{11}$/', $phone)) {
         $booking_error = "Mobile number must be exactly 11 digits (e.g., 09171234567).";
+    } elseif ($slotTimestamp <= time()) {
+        $booking_error = "That time slot has already passed in Philippine Time. Please select an upcoming schedule.";
+    } elseif (function_exists('hasDuplicateBooking') && hasDuplicateBooking($conn, $email, $phone, $doctor_id, $date)) {
+        $booking_error = "You already have an active appointment with this specialist on " . date('F j, Y', strtotime($date)) . ".";
     } else {
         $current_booked = getBookedSlots($conn, $doctor_id, $date);
 
@@ -87,8 +93,18 @@ foreach ($doctors as &$doc) {
 }
 unset($doc);
 
-$bookedMap     = getUpcomingBookedMap($conn);
-$selected_dept = trim($_GET['dept'] ?? 'all');
+$bookedMap             = getUpcomingBookedMap($conn);
+$selected_dept         = trim($_GET['dept'] ?? 'all');
+$preselected_doctor_id = isset($_GET['doctor_id']) ? (int)$_GET['doctor_id'] : 0;
+
+if ($preselected_doctor_id > 0 && $selected_dept === 'all') {
+    foreach ($doctors as $d) {
+        if ((int)$d['doctor_id'] === $preselected_doctor_id && !empty($d['dept_name'])) {
+            $selected_dept = $d['dept_name'];
+            break;
+        }
+    }
+}
 
 $page_title      = "Live Schedule - Holy Clinic";
 $load_booking_js = true;
@@ -100,7 +116,9 @@ require_once 'includes/header.php';
       id="bookingApp"
       data-doctors='<?= htmlspecialchars(json_encode($doctors), ENT_QUOTES, "UTF-8") ?>'
       data-booked='<?= htmlspecialchars(json_encode($bookedMap), ENT_QUOTES, "UTF-8") ?>'
-      data-today="<?= date('Y-m-d') ?>">
+      data-today="<?= date('Y-m-d') ?>"
+      data-now-hour="<?= (int)date('G') ?>"
+      data-preselect-doctor="<?= $preselected_doctor_id ?>">
 
     <?php if ($booking_error): ?>
         <div class="alert error"><?= htmlspecialchars($booking_error) ?></div>
@@ -124,7 +142,7 @@ require_once 'includes/header.php';
                 <span><i class="box open"></i> Available</span>
                 <span><i class="box booked"></i> Booked</span>
                 <span><i class="box selected"></i> Selected</span>
-                <span><i class="box offduty"></i> Off Duty</span>
+                <span><i class="box offduty"></i> Off Duty / Passed</span>
             </div>
 
             <div class="matrix-controls">
@@ -240,6 +258,13 @@ require_once 'includes/header.php';
                             Mobile number must be exactly 11 digits.
                         </small>
                     </div>
+
+                    <div class="modal-footer">
+                        <button type="button" class="btn-outline" id="cancelStep1Btn" onclick="document.getElementById('bookingModal').style.display='none'">Cancel</button>
+                        <button type="button" class="btn-navy" id="toStep2Btn">Review Booking &rsaquo;</button>
+                    </div>
+                </div>
+
                 <div id="modalStep2" class="modal-body" style="display: none;">
                     <div class="summary-box" style="background: #f8fafc;">
                         <div class="summary-section-title">CONFIRMATION</div>
@@ -316,7 +341,50 @@ document.addEventListener('DOMContentLoaded', () => {
     const bookingApp = document.getElementById('bookingApp');
     if (bookingApp) {
         const doctorsList = JSON.parse(bookingApp.dataset.doctors || '[]');
+        const todayStr = bookingApp.dataset.today || '';
+        const preselectDoctorId = parseInt(bookingApp.dataset.preselectDoctor || '0', 10);
         const matrixHead = document.getElementById('matrixHead');
+        const matrixBody = document.getElementById('matrixBody');
+        const datePicker = document.getElementById('matrixDatePicker');
+
+        const parseHour24 = (label) => {
+            const match = label.match(/(\d{1,2}):(\d{2})\s*(AM|PM)/i);
+            if (!match) return null;
+            let hour = parseInt(match[1], 10);
+            const period = match[3].toUpperCase();
+            if (period === 'PM' && hour !== 12) hour += 12;
+            if (period === 'AM' && hour === 12) hour = 0;
+            return hour;
+        };
+
+        const lockPastSlotsForToday = () => {
+            if (!matrixBody || !datePicker) return;
+            const isToday = (datePicker.value === todayStr);
+            const currentHour = new Date().getHours();
+
+            matrixBody.querySelectorAll('tr').forEach((row) => {
+                const timeCell = row.querySelector('th, td:first-child');
+                if (!timeCell) return;
+                const slotHour = parseHour24(timeCell.textContent);
+                if (slotHour === null) return;
+
+                const isPast = isToday && (slotHour <= currentHour);
+                row.querySelectorAll('button, .slot-btn, td[data-time]').forEach((cell) => {
+                    if (isPast && !cell.classList.contains('booked') && !cell.classList.contains('offduty')) {
+                        cell.classList.remove('open', 'available', 'selected');
+                        cell.classList.add('offduty', 'past-locked');
+                        if (cell.tagName === 'BUTTON') {
+                            cell.disabled = true;
+                            cell.textContent = 'Passed';
+                        } else {
+                            cell.style.pointerEvents = 'none';
+                            cell.style.opacity = '0.55';
+                            cell.title = 'This time slot has already passed today';
+                        }
+                    }
+                });
+            });
+        };
 
         const attachDoctorPhones = () => {
             if (!matrixHead) return;
@@ -324,20 +392,31 @@ document.addEventListener('DOMContentLoaded', () => {
             headers.forEach((th) => {
                 if (th.dataset.phoneInjected === 'true') return;
                 const matchedDoc = doctorsList.find(d => d.name && th.textContent.includes(d.name));
-                if (matchedDoc && matchedDoc.phone) {
-                    const phoneLink = document.createElement('a');
-                    phoneLink.href = 'tel:' + matchedDoc.phone.replace(/[^0-9+]/g, '');
-                    phoneLink.textContent = '📞 ' + matchedDoc.phone;
-                    phoneLink.style.cssText = 'display:block; font-size:0.73rem; font-weight:600; color:#059669; text-decoration:none; margin-top:3px;';
-                    th.appendChild(phoneLink);
+                if (matchedDoc) {
+                    if (matchedDoc.phone) {
+                        const phoneLink = document.createElement('a');
+                        phoneLink.href = 'tel:' + matchedDoc.phone.replace(/[^0-9+]/g, '');
+                        phoneLink.textContent = '📞 ' + matchedDoc.phone;
+                        phoneLink.style.cssText = 'display:block; font-size:0.73rem; font-weight:600; color:#059669; text-decoration:none; margin-top:3px;';
+                        th.appendChild(phoneLink);
+                    }
+                    if (preselectDoctorId > 0 && parseInt(matchedDoc.doctor_id, 10) === preselectDoctorId) {
+                        th.style.backgroundColor = '#ecfdf5';
+                        th.style.borderBottom = '3px solid #059669';
+                    }
                     th.dataset.phoneInjected = 'true';
                 }
             });
         };
 
         attachDoctorPhones();
+        lockPastSlotsForToday();
+
         if (matrixHead) {
             new MutationObserver(attachDoctorPhones).observe(matrixHead, { childList: true, subtree: true });
+        }
+        if (matrixBody) {
+            new MutationObserver(lockPastSlotsForToday).observe(matrixBody, { childList: true, subtree: true });
         }
 
         const openModalBtn = document.getElementById('openModalBtn');

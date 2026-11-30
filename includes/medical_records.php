@@ -1,5 +1,7 @@
 <?php
 function completeAppointmentWithRecord($conn, $patient_id, $doctor_id, $appointment_id, $diagnosis, $prescription) {
+    date_default_timezone_set('Asia/Manila');
+
     $check = $conn->prepare("SELECT record_id FROM medical_records WHERE appointment_id = ?");
     $check->bind_param("i", $appointment_id);
     $check->execute();
@@ -18,5 +20,28 @@ function completeAppointmentWithRecord($conn, $patient_id, $doctor_id, $appointm
         return true;
     }
     return "Failed to save record.";
+}
+
+function getMedicalRecordsByPatient($conn, $patient_id) {
+    $stmt = $conn->prepare(
+        "SELECT mr.*, a.appointment_date, a.doctor_id, d.name AS doctor_name
+         FROM medical_records mr
+         INNER JOIN appointments a ON mr.appointment_id = a.appointment_id
+         INNER JOIN doctors d ON a.doctor_id = d.doctor_id
+         WHERE a.patient_id = ?
+         ORDER BY a.appointment_date DESC"
+    );
+    if (!$stmt) {
+        return [];
+    }
+    $stmt->bind_param("i", $patient_id);
+    $stmt->execute();
+    $result = $stmt->get_result();
+
+    $records = [];
+    while ($row = $result->fetch_assoc()) {
+        $records[(int)$row['appointment_id']] = $row;
+    }
+    return $records;
 }
 ?>

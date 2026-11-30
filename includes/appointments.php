@@ -177,4 +177,27 @@ function markAppointmentPaidAndCheckedIn($conn, $appointment_id, $default_amount
     $apptStmt->bind_param("i", $appointment_id);
     return $apptStmt->execute();
 }
+
+function hasDuplicateBooking($conn, $email, $phone, $doctor_id, $date) {
+    $stmt = $conn->prepare(
+        "SELECT a.appointment_id
+         FROM appointments a
+         INNER JOIN patients p ON a.patient_id = p.patient_id
+         WHERE a.doctor_id = ?
+           AND a.appointment_date = ?
+           AND a.status != 'Cancelled'
+           AND (p.email = ? OR p.phone = ?)
+         LIMIT 1"
+    );
+
+    if (!$stmt) {
+        return false;
+    }
+
+    $stmt->bind_param("isss", $doctor_id, $date, $email, $phone);
+    $stmt->execute();
+    $result = $stmt->get_result();
+
+    return ($result && $result->num_rows > 0);
+}
 ?>

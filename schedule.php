@@ -29,70 +29,48 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['confirm_modal_booking
     $time      = trim($_POST['appointment_time'] ?? '');
     $amount    = 500.00;
 
-    $day_of_week = date('N', strtotime($date));
+  $day_of_week = date('N', strtotime($date));
     if ($day_of_week >= 6) {
         $booking_error = "Clinic is closed on Saturdays and Sundays.";
     } elseif ($name === '' || $email === '' || $phone === '' || $time === '') {
         $booking_error = "Please complete all patient information fields.";
-    } elseif (!isset($_FILES['payment_proof']) || $_FILES['payment_proof']['error'] !== UPLOAD_ERR_OK) {
-        $booking_error = "Please upload a valid proof of payment.";
+    } elseif (!preg_match('/^\d{11}$/', $phone)) {
+        $booking_error = "Mobile number must be exactly 11 digits (e.g., 09171234567).";
     } else {
-        // Handle File Upload
-        $uploadDir = 'uploads/proofs/';
-        if (!is_dir($uploadDir)) {
-            mkdir($uploadDir, 0777, true);
-        }
+        $current_booked = getBookedSlots($conn, $doctor_id, $date);
 
-        $fileInfo = pathinfo($_FILES['payment_proof']['name']);
-        $fileExt  = strtolower($fileInfo['extension']);
-        $allowed  = ['jpg', 'jpeg', 'png', 'pdf'];
-
-        if (!in_array($fileExt, $allowed)) {
-            $booking_error = "Invalid file type. Only JPG, PNG, and PDF are allowed.";
-        } elseif ($_FILES['payment_proof']['size'] > 5000000) { // 5MB limit
-            $booking_error = "File is too large. Maximum size is 5MB.";
+        if (in_array($time, $current_booked)) {
+            $booking_error = "Sorry, that time slot was just booked by someone else.";
         } else {
-            $newFileName = uniqid('proof_') . '.' . $fileExt;
-            $uploadPath  = $uploadDir . $newFileName;
-
-            if (move_uploaded_file($_FILES['payment_proof']['tmp_name'], $uploadPath)) {
-                $current_booked = getBookedSlots($conn, $doctor_id, $date);
-                
-                if (in_array($time, $current_booked)) {
-                    $booking_error = "Sorry, that time slot was just booked by someone else.";
-                    unlink($uploadPath); // Delete file if slot is taken
-                } else {
-                    $patient = getPatientByEmail($conn, $email);
-                    $patient_id = $patient ? $patient['patient_id'] : createPatient($conn, $name, $email, $phone);
+            $patient = getPatientByEmail($conn, $email);
+            $patient_id = $patient ? $patient['patient_id'] : createPatient($conn, $name, $email, $phone);
 
             if ($patient_id) {
                 $appt_id = createAppointment($conn, $patient_id, $doctor_id, $date, $time);
                 if ($appt_id) {
-                    $pay_stmt = $conn->prepare("INSERT INTO payments (appointment_id, amount, payment_status) VALUES (?, ?, 'Paid')");
+                    $pay_stmt = $conn->prepare("INSERT INTO payments (appointment_id, amount, payment_status) VALUES (?, ?, 'Pay at Clinic')");
                     $pay_stmt->bind_param("id", $appt_id, $amount);
                     $pay_stmt->execute();
 
                     $doc_info = getDoctorById($conn, $doctor_id);
+                    $doc_phone = !empty($doc_info['phone']) ? $doc_info['phone'] : ($defaultDoctorPhones[$doctor_id] ?? '0917-531-2401');
+
                     $booked_ticket = [
-                        'id'      => $appt_id,
-                        'patient' => $name,
-                        'email'   => $email,
-                        'doctor'  => $doc_info['name'],
-                        'dept'    => $doc_info['dept_name'],
-                        'date'    => $date,
-                        'time'    => $time,
-                        'amount'  => $amount
+                        'id'           => $appt_id,
+                        'patient'      => $name,
+                        'email'        => $email,
+                        'doctor'       => $doc_info['name'],
+                        'doctor_phone' => $doc_phone,
+                        'dept'         => $doc_info['dept_name'],
+                        'date'         => $date,
+                        'time'         => $time,
+                        'amount'       => $amount
                     ];
 
-                            $email_sent = sendClinicPassEmail($booked_ticket);
-                        } else {
-                            $booking_error = "Unable to complete booking. Please try again.";
-                            unlink($uploadPath);
-                        }
-                    }
+                    $email_sent = sendClinicPassEmail($booked_ticket);
+                } else {
+                    $booking_error = "Unable to complete booking. Please try again.";
                 }
-            } else {
-                $booking_error = "Failed to save the uploaded file. Please try again.";
             }
         }
     }
@@ -246,16 +224,22 @@ require_once 'includes/header.php';
                         <label>Email Address</label>
                         <input type="email" name="patient_email" id="inputPatientEmail" placeholder="e.g., juan@email.com" required>
 
-                        <label>Mobile Number</label>
-                        <input type="tel" name="patient_phone" id="inputPatientPhone" placeholder="e.g., 09171234567" required style="margin-bottom: 0;">
+                        <label>Mobile Number <span style="font-size: 0.78rem; color: #64748b; font-weight: 400;">(11 digits)</span></label>
+                        <input type="tel" 
+                               name="patient_phone" 
+                               id="inputPatientPhone" 
+                               placeholder="e.g., 09171234567" 
+                               maxlength="11" 
+                               minlength="11" 
+                               pattern="\d{11}" 
+                               inputmode="numeric"
+                               title="Please enter an exact 11-digit mobile number (e.g., 09171234567)"
+                               required 
+                               style="margin-bottom: 0;">
+                        <small id="phoneErrorMsg" style="display: none; color: #dc2626; font-size: 0.78rem; margin-top: 4px; font-weight: 600;">
+                            Mobile number must be exactly 11 digits.
+                        </small>
                     </div>
-
-                    <div class="modal-footer">
-                        <button type="button" class="btn-outline" id="cancelModalBtn">Cancel</button>
-                        <button type="button" class="btn-navy" id="toStep2Btn">Next &rsaquo;</button>
-                    </div>
-                </div>
-
                 <div id="modalStep2" class="modal-body" style="display: none;">
                     <div class="summary-box" style="background: #f8fafc;">
                         <div class="summary-section-title">CONFIRMATION</div>
@@ -266,39 +250,6 @@ require_once 'includes/header.php';
                         <div class="summary-row"><span>Date &amp; Time</span><strong id="revSchedule" style="color: #0f62fe;">—</strong></div>
                         <div class="summary-total-row"><span>Consultation Fee</span><strong>₱500.00 (Pay at Clinic)</strong></div>
                     </div>
-
-                    <!-- SCAN TO PAY & UPLOAD PROOF SECTION -->
-                    <div class="summary-box" style="margin-top: 1rem; border: 2px solid #059669; background: #ffffff;">
-                        <div class="summary-section-title" style="color: #059669; text-align: center; border-bottom: 1px solid #e2e8f0; padding-bottom: 0.5rem;">SCAN TO PAY</div>
-                        
-                            <div style="text-align: center; margin: 1rem 0;">
-                            <p style="font-size: 0.85rem; color: #475569; margin-bottom: 0.75rem;">
-                                Scan this QR code using GCash, Maya, or your banking app.
-                            </p>
-                            
-                           
-                            <div style="display: flex; flex-direction: row; justify-content: center; align-items: center; gap: 20px; margin-bottom: 1rem; flex-wrap: wrap;">
-                                
-                                
-                                <img src="images/qr1.jpg" alt="GCash QR Code" style="width: 180px; height: auto; border-radius: 8px; border: 1px solid #cbd5e1; padding: 5px; background: white; box-shadow: 0 4px 6px -1px rgba(0,0,0,0.1);">
-                                
-                             
-                                <img src="images/qr2.jpg" alt="Maya QR Code" style="width: 180px; height: auto; border-radius: 8px; border: 1px solid #cbd5e1; padding: 5px; background: white; box-shadow: 0 4px 6px -1px rgba(0,0,0,0.1);">
-                                
-                            </div>
-
-                            <p style="font-size: 0.95rem; font-weight: bold; color: #0f172a;">Total Amount: ₱500.00</p>
-                        </div>
-
-                        <div style="border-top: 1px dashed #cbd5e1; margin: 1rem 0;"></div>
-
-                        <p style="font-size: 0.85rem; color: #475569; margin-bottom: 0.5rem;">
-                            After paying, please upload your receipt/screenshot below.
-                        </p>
-                        <label style="font-weight: 600; color: #059669;">Upload Proof of Payment</label>
-                        <input type="file" name="payment_proof" accept=".jpg, .jpeg, .png, .pdf" required style="padding: 0.45rem; border: 1px dashed #059669; border-radius: 6px; width: 100%; margin-bottom: 0; background: #f0fdf4;">
-                    </div>
-                    <!-- END OF PAYMENT SECTION -->
 
                     <div class="modal-footer">
                         <button type="button" class="btn-outline" id="backToStep1Btn">&lsaquo; Back</button>
@@ -321,7 +272,7 @@ require_once 'includes/header.php';
                             <svg style="width: 15px; height: 15px;" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
                                 <path stroke-linecap="round" stroke-linejoin="round" d="M21.75 6.75v10.5a2.25 2.25 0 01-2.25 2.25h-15a2.25 2.25 0 01-2.25-2.25V6.75m19.5 0A2.25 2.25 0 0019.5 4.5h-15a2.25 2.25 0 00-2.25 2.25m19.5 0v.243a2.25 2.25 0 01-1.07 1.916l-7.5 4.615a2.25 2.25 0 01-2.36 0L3.32 8.91a2.25 2.25 0 01-1.07-1.916V6.75"/>
                             </svg>
-                            Clinic Pass sent to <?= htmlspecialchars($booked_ticket['email']) ?>
+                            Clinic Pass sent to your Gmail account.
                         </p>
                     <?php endif; ?>
                 </div>
@@ -343,7 +294,7 @@ require_once 'includes/header.php';
                     <div class="summary-total-row"><span>Consultation Fee</span><strong>₱<?= number_format($booked_ticket['amount'], 2) ?> (Pay at Clinic)</strong></div>
                 </div>
                 <p style="font-size: 0.85rem; color: #475569; text-align: center; margin: 1rem 0 0 0;">
-                    Your payment is pending verification. Please check your Gmail (<strong><?= htmlspecialchars($booked_ticket['email']) ?></strong>) for your official Clinic Pass.
+                    Please check your Gmail account (<strong><?= htmlspecialchars($booked_ticket['email']) ?></strong>) for your official Clinic Pass.
                 </p>
                 <div class="modal-footer" style="grid-template-columns: 1fr;">
                     <button type="button" class="btn-navy" style="width: 100%;" onclick="document.getElementById('successTicketModal').style.display='none'">Done</button>
@@ -402,6 +353,33 @@ document.addEventListener('DOMContentLoaded', () => {
                 }, 30);
             });
         }
+    }
+
+    const phoneInput = document.getElementById('inputPatientPhone');
+    const phoneErrorMsg = document.getElementById('phoneErrorMsg');
+    const toStep2Btn = document.getElementById('toStep2Btn');
+
+    if (phoneInput) {
+        phoneInput.addEventListener('input', () => {
+            phoneInput.value = phoneInput.value.replace(/\D/g, '').slice(0, 11);
+            if (phoneInput.value.length === 11 && phoneErrorMsg) {
+                phoneErrorMsg.style.display = 'none';
+                phoneInput.style.borderColor = '';
+            }
+        });
+    }
+
+    if (toStep2Btn && phoneInput) {
+        toStep2Btn.addEventListener('click', (e) => {
+            const digitsOnly = phoneInput.value.replace(/\D/g, '');
+            if (digitsOnly.length !== 11) {
+                e.preventDefault();
+                e.stopImmediatePropagation();
+                if (phoneErrorMsg) phoneErrorMsg.style.display = 'block';
+                phoneInput.style.borderColor = '#dc2626';
+                phoneInput.focus();
+            }
+        }, true);
     }
 });
 </script>

@@ -89,10 +89,10 @@ document.addEventListener('DOMContentLoaded', () => {
 
     function renderMatrix() {
         currentPick = null;
-        ticketBar.style.display = 'none';
-        dateHeading.textContent = formatFriendlyDate(selectedDate).replace(/, \d{4}$/, '');
-        datePicker.value        = selectedDate;
-        todayBadge.style.display = (selectedDate === getNextWeekday(todayStr)) ? 'inline-block' : 'none';
+        if (ticketBar) ticketBar.style.display = 'none';
+        if (dateHeading) dateHeading.textContent = formatFriendlyDate(selectedDate).replace(/, \d{4}$/, '');
+        if (datePicker) datePicker.value = selectedDate;
+        if (todayBadge) todayBadge.style.display = (selectedDate === getNextWeekday(todayStr)) ? 'inline-block' : 'none';
 
         const isToday     = (selectedDate === todayStr);
         const currentMins = getManilaCurrentMinutes();
@@ -106,8 +106,9 @@ document.addEventListener('DOMContentLoaded', () => {
             headHTML += `<th>${doc.name}<small>${doc.dept_name || 'General Medicine'}</small></th>`;
         });
         headHTML += '</tr>';
-        matrixHead.innerHTML = headHTML;
+        if (matrixHead) matrixHead.innerHTML = headHTML;
 
+        if (!matrixBody) return;
         matrixBody.innerHTML = '';
         let currentShift = '';
 
@@ -169,8 +170,10 @@ document.addEventListener('DOMContentLoaded', () => {
                             timeRange: `${block.start} → ${block.end}`
                         };
 
-                        ticketDetails.textContent = `${currentPick.doctorName} • ${currentPick.friendlyDate} (${currentPick.time})`;
-                        ticketBar.style.display = 'block';
+                        if (ticketDetails) {
+                            ticketDetails.textContent = `${currentPick.doctorName} • ${currentPick.friendlyDate} (${currentPick.time})`;
+                        }
+                        if (ticketBar) ticketBar.style.display = 'block';
                     });
                 }
 
@@ -182,7 +185,7 @@ document.addEventListener('DOMContentLoaded', () => {
         });
     }
 
-    document.getElementById('openModalBtn').addEventListener('click', () => {
+    document.getElementById('openModalBtn')?.addEventListener('click', () => {
         if (!currentPick) return;
 
         document.getElementById('modalDoctorId').value = currentPick.doctorId;
@@ -195,7 +198,7 @@ document.addEventListener('DOMContentLoaded', () => {
         document.getElementById('sumTime').textContent   = currentPick.timeRange;
 
         showStep1();
-        bookingModal.style.display = 'flex';
+        if (bookingModal) bookingModal.style.display = 'flex';
     });
 
     function showStep1() {
@@ -231,12 +234,16 @@ document.addEventListener('DOMContentLoaded', () => {
         modalStep2.style.display      = 'block';
     }
 
-    document.getElementById('toStep2Btn').addEventListener('click', showStep2);
-    document.getElementById('backToStep1Btn').addEventListener('click', showStep1);
-    document.getElementById('closeModalBtn').addEventListener('click', () => bookingModal.style.display = 'none');
-    document.getElementById('cancelModalBtn').addEventListener('click', () => bookingModal.style.display = 'none');
+    document.getElementById('toStep2Btn')?.addEventListener('click', showStep2);
+    document.getElementById('backToStep1Btn')?.addEventListener('click', showStep1);
+    document.getElementById('closeModalBtn')?.addEventListener('click', () => {
+        if (bookingModal) bookingModal.style.display = 'none';
+    });
+    document.getElementById('cancelModalBtn')?.addEventListener('click', () => {
+        if (bookingModal) bookingModal.style.display = 'none';
+    });
 
-    document.getElementById('prevDayBtn').addEventListener('click', () => {
+    document.getElementById('prevDayBtn')?.addEventListener('click', () => {
         const minDate = getNextWeekday(todayStr);
         const prev = stepWeekday(selectedDate, -1);
         if (prev >= minDate) {
@@ -245,12 +252,12 @@ document.addEventListener('DOMContentLoaded', () => {
         }
     });
 
-    document.getElementById('nextDayBtn').addEventListener('click', () => {
+    document.getElementById('nextDayBtn')?.addEventListener('click', () => {
         selectedDate = stepWeekday(selectedDate, 1);
         renderMatrix();
     });
 
-    datePicker.addEventListener('change', (e) => {
+    datePicker?.addEventListener('change', (e) => {
         if (!e.target.value) return;
         const day = parseLocalDate(e.target.value).getDay();
         if (day === 0 || day === 6) {
@@ -262,7 +269,7 @@ document.addEventListener('DOMContentLoaded', () => {
         renderMatrix();
     });
 
-    deptSelect.addEventListener('change', (e) => {
+    deptSelect?.addEventListener('change', (e) => {
         activeDept = e.target.value;
         renderMatrix();
     });

@@ -42,6 +42,11 @@ document.addEventListener('DOMContentLoaded', () => {
         return h * 60 + m;
     }
 
+    function getManilaCurrentMinutes() {
+        const manilaTime = new Date(new Date().toLocaleString('en-US', { timeZone: 'Asia/Manila' }));
+        return manilaTime.getHours() * 60 + manilaTime.getMinutes();
+    }
+
     const timeBlocks = [
         { shift: 'Morning Clinic',   start: '08:00 AM', end: '09:00 AM', mins: 480 },
         { shift: 'Morning Clinic',   start: '09:00 AM', end: '10:00 AM', mins: 540 },
@@ -89,6 +94,9 @@ document.addEventListener('DOMContentLoaded', () => {
         datePicker.value        = selectedDate;
         todayBadge.style.display = (selectedDate === getNextWeekday(todayStr)) ? 'inline-block' : 'none';
 
+        const isToday     = (selectedDate === todayStr);
+        const currentMins = getManilaCurrentMinutes();
+
         const visibleDoctors = activeDept === 'all'
             ? allDoctors
             : allDoctors.filter(d => d.dept_name === activeDept);
@@ -125,6 +133,8 @@ document.addEventListener('DOMContentLoaded', () => {
                 const matchedSlot = isOnDuty
                     ? (block.mins === docStart && doc.work_start.includes(':30') ? doc.work_start : block.start)
                     : null;
+                const slotMins = matchedSlot ? timeToMinutes(matchedSlot) : block.mins;
+                const isPastSlot = isToday && (slotMins <= currentMins);
 
                 const btn = document.createElement('button');
                 btn.type = 'button';
@@ -137,6 +147,11 @@ document.addEventListener('DOMContentLoaded', () => {
                     btn.className = 'matrix-cell-btn booked';
                     btn.disabled = true;
                     btn.textContent = 'Booked';
+                } else if (isPastSlot) {
+                    btn.className = 'matrix-cell-btn offduty';
+                    btn.disabled = true;
+                    btn.textContent = 'Passed';
+                    btn.title = 'This time slot has already passed today';
                 } else {
                     btn.className = 'matrix-cell-btn available';
                     btn.textContent = 'Available';

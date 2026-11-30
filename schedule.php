@@ -260,7 +260,7 @@ require_once 'includes/header.php';
                     </div>
 
                     <div class="modal-footer">
-                        <button type="button" class="btn-outline" id="cancelStep1Btn" onclick="document.getElementById('bookingModal').style.display='none'">Cancel</button>
+                        <button type="button" class="btn-outline" id="cancelModalBtn">Cancel</button>
                         <button type="button" class="btn-navy" id="toStep2Btn">Review Booking &rsaquo;</button>
                     </div>
                 </div>
@@ -341,50 +341,8 @@ document.addEventListener('DOMContentLoaded', () => {
     const bookingApp = document.getElementById('bookingApp');
     if (bookingApp) {
         const doctorsList = JSON.parse(bookingApp.dataset.doctors || '[]');
-        const todayStr = bookingApp.dataset.today || '';
         const preselectDoctorId = parseInt(bookingApp.dataset.preselectDoctor || '0', 10);
         const matrixHead = document.getElementById('matrixHead');
-        const matrixBody = document.getElementById('matrixBody');
-        const datePicker = document.getElementById('matrixDatePicker');
-
-        const parseHour24 = (label) => {
-            const match = label.match(/(\d{1,2}):(\d{2})\s*(AM|PM)/i);
-            if (!match) return null;
-            let hour = parseInt(match[1], 10);
-            const period = match[3].toUpperCase();
-            if (period === 'PM' && hour !== 12) hour += 12;
-            if (period === 'AM' && hour === 12) hour = 0;
-            return hour;
-        };
-
-        const lockPastSlotsForToday = () => {
-            if (!matrixBody || !datePicker) return;
-            const isToday = (datePicker.value === todayStr);
-            const currentHour = new Date().getHours();
-
-            matrixBody.querySelectorAll('tr').forEach((row) => {
-                const timeCell = row.querySelector('th, td:first-child');
-                if (!timeCell) return;
-                const slotHour = parseHour24(timeCell.textContent);
-                if (slotHour === null) return;
-
-                const isPast = isToday && (slotHour <= currentHour);
-                row.querySelectorAll('button, .slot-btn, td[data-time]').forEach((cell) => {
-                    if (isPast && !cell.classList.contains('booked') && !cell.classList.contains('offduty')) {
-                        cell.classList.remove('open', 'available', 'selected');
-                        cell.classList.add('offduty', 'past-locked');
-                        if (cell.tagName === 'BUTTON') {
-                            cell.disabled = true;
-                            cell.textContent = 'Passed';
-                        } else {
-                            cell.style.pointerEvents = 'none';
-                            cell.style.opacity = '0.55';
-                            cell.title = 'This time slot has already passed today';
-                        }
-                    }
-                });
-            });
-        };
 
         const attachDoctorPhones = () => {
             if (!matrixHead) return;
@@ -410,13 +368,8 @@ document.addEventListener('DOMContentLoaded', () => {
         };
 
         attachDoctorPhones();
-        lockPastSlotsForToday();
-
         if (matrixHead) {
             new MutationObserver(attachDoctorPhones).observe(matrixHead, { childList: true, subtree: true });
-        }
-        if (matrixBody) {
-            new MutationObserver(lockPastSlotsForToday).observe(matrixBody, { childList: true, subtree: true });
         }
 
         const openModalBtn = document.getElementById('openModalBtn');

@@ -1,203 +1,124 @@
 <?php
-
-function getAllAppointments($conn) {
-    $sql = "SELECT
-                appointments.*,
-                doctors.name AS doctor_name,
-                departments.name AS dept_name,
-                patients.name AS patient_name,
-                patients.email AS patient_email,
-                patients.phone AS patient_phone,
-                COALESCE(payments.payment_status, 'Pay at Clinic') AS payment_status,
-                COALESCE(payments.amount, 500.00) AS amount
-            FROM appointments
-            INNER JOIN doctors
-                ON appointments.doctor_id = doctors.doctor_id
-            LEFT JOIN departments
-                ON doctors.department_id = departments.department_id
-            INNER JOIN patients
-                ON appointments.patient_id = patients.patient_id
-            LEFT JOIN payments
-                ON appointments.appointment_id = payments.appointment_id
-            ORDER BY appointments.appointment_date DESC, appointments.appointment_time ASC";
-
-    $result = $conn->query($sql);
-    $appointments = [];
-
-    if ($result) {
-        while ($row = $result->fetch_assoc()) {
-            $row['dept_name'] = $row['dept_name'] ?? 'General';
-            $appointments[] = $row;
-        }
-    }
-    return $appointments;
-}
-
-function createAppointment($conn, $patient_id, $doctor_id, $date, $time) {
-    $stmt = $conn->prepare(
-        "INSERT INTO appointments
-            (patient_id, doctor_id, appointment_date, appointment_time)
-         VALUES (?, ?, ?, ?)"
-    );
-
-    $stmt->bind_param("iiss", $patient_id, $doctor_id, $date, $time);
-
-    if ($stmt->execute()) {
-        return $stmt->insert_id;
-    }
-    return false;
-}
-
-function getBookedSlots($conn, $doctor_id, $date) {
-    $stmt = $conn->prepare(
-        "SELECT appointment_time
-         FROM appointments
-         WHERE doctor_id = ?
-         AND appointment_date = ?
-         AND status != 'Cancelled'"
-    );
-
+function getBookedSlots(mysqli $conn, int $doctor_id, string $date): array {
+    $stmt = $conn->prepare("
+        SELECT appointment_time 
+        FROM appointments 
+        WHERE doctor_id = ? AND appointment_date = ? AND status != 'Cancelled'
+    ");
     $stmt->bind_param("is", $doctor_id, $date);
     $stmt->execute();
-    $result = $stmt->get_result();
+    $res = $stmt->get_result();
     $slots = [];
-
-    while ($row = $result->fetch_assoc()) {
+    while ($row = $res->fetch_assoc()) {
         $slots[] = $row['appointment_time'];
     }
     return $slots;
 }
 
-function getUpcomingBookedMap($conn) {
+function getUpcomingBookedMap(mysqli $conn): array {
     $today = date('Y-m-d');
-
-    $stmt = $conn->prepare(
-        "SELECT doctor_id, appointment_date, appointment_time
-         FROM appointments
-         WHERE appointment_date >= ?
-         AND status != 'Cancelled'"
-    );
-
+    $stmt = $conn->prepare("
+        SELECT doctor_id, appointment_date, appointment_time 
+        FROM appointments 
+        WHERE appointment_date >= ? AND status != 'Cancelled'
+    ");
     $stmt->bind_param("s", $today);
     $stmt->execute();
-    $result = $stmt->get_result();
+    $res = $stmt->get_result();
     $map = [];
-
-    while ($row = $result->fetch_assoc()) {
-        $docId = $row['doctor_id'];
+    while ($row = $res->fetch_assoc()) {
+        $docId = (int)$row['doctor_id'];
         $date  = $row['appointment_date'];
         $map[$docId][$date][] = $row['appointment_time'];
     }
     return $map;
 }
 
-function getAppointmentsByPatient($conn, $patient_id) {
-    $stmt = $conn->prepare(
-        "SELECT 
-            appointments.*, 
-            doctors.name AS doctor_name, 
-            departments.name AS dept_name,
-            COALESCE(payments.payment_status, 'Pay at Clinic') AS payment_status
-         FROM appointments
-         INNER JOIN doctors ON appointments.doctor_id = doctors.doctor_id
-         LEFT JOIN departments ON doctors.department_id = departments.department_id
-         LEFT JOIN payments ON appointments.appointment_id = payments.appointment_id
-         WHERE appointments.patient_id = ?
-         ORDER BY appointments.appointment_date DESC, appointments.appointment_time DESC"
-    );
-
-    if (!$stmt) {
-        return [];
-    }
-
-    $stmt->bind_param("i", $patient_id);
+function hasDuplicateBooking(mysqli $conn, string $email, string $phone, int $doctor_id, string $date): bool {
+    $stmt = $conn->prepare("
+        SELECT a.appointment_id 
+        FROM appointments a
+        INNER JOIN patients p ON a.patient_id = p.patient_id
+        WHERE a.doctor_id = ? 
+          AND a.appointment_date = ? 
+          AND a.status != 'Cancelled'
+          AND (p.email = ? OR p.phone = ?)
+        LIMIT 1
+    ");
+    $stmt->bind_param("isss", $doctor_id, $date, $email, $phone);
     $stmt->execute();
-    $result = $stmt->get_result();
-    $appointments = [];
-
-    while ($row = $result->fetch_assoc()) {
-        $row['dept_name'] = !empty($row['dept_name']) ? $row['dept_name'] : 'General';
-        $appointments[] = $row;
-    }
-    return $appointments;
+    return $stmt->get_result()->num_rows > 0;
 }
 
-function cancelAppointment($conn, $appointment_id, $patient_id) {
-    date_default_timezone_set('Asia/Manila');
+function createAppointment(mysqli $conn, int $patient_id, int $doctor_id, string $date, string $time): int {
+    $stmt = $conn->prepare("
+        INSERT INTO appointments (patient_id, doctor_id, appointment_date, appointment_time, status) 
+        VALUES (?, ?, ?, ?, 'Booked')
+    ");
+    $stmt->bind_param("iiss", $patient_id, $doctor_id, $date, $time);
+    if ($stmt->execute()) {
+        return (int)$conn->insert_id;
+    }
+    return 0;
+}
 
-    $stmt = $conn->prepare(
-        "SELECT appointment_date, appointment_time, status
-         FROM appointments
-         WHERE appointment_id = ? AND patient_id = ?
-         LIMIT 1"
-    );
+function getAppointmentsByPatient(mysqli $conn, int $patient_id): array {
+    $stmt = $conn->prepare("
+        SELECT 
+            a.appointment_id,
+            a.doctor_id,
+            a.appointment_date,
+            a.appointment_time,
+            a.status,
+            d.name AS doctor_name,
+            COALESCE(dept.name, 'General Medicine') AS dept_name
+        FROM appointments a
+        INNER JOIN doctors d ON a.doctor_id = d.doctor_id
+        LEFT JOIN departments dept ON d.department_id = dept.department_id
+        WHERE a.patient_id = ?
+        ORDER BY a.appointment_date DESC, a.appointment_time ASC
+    ");
+    $stmt->bind_param("i", $patient_id);
+    $stmt->execute();
+    return $stmt->get_result()->fetch_all(MYSQLI_ASSOC);
+}
 
+function cancelAppointment(mysqli $conn, int $appointment_id, int $patient_id): bool {
+    $stmt = $conn->prepare("
+        SELECT appointment_date, appointment_time 
+        FROM appointments 
+        WHERE appointment_id = ? AND patient_id = ? AND status = 'Booked'
+        LIMIT 1
+    ");
     $stmt->bind_param("ii", $appointment_id, $patient_id);
     $stmt->execute();
-    $result = $stmt->get_result();
-    $appt = $result ? $result->fetch_assoc() : null;
-
-    if (!$appt || ($appt['status'] ?? 'Booked') !== 'Booked') {
+    $row = $stmt->get_result()->fetch_assoc();
+    if (!$row) {
         return false;
     }
 
-    $apptTimestamp = strtotime($appt['appointment_date'] . ' ' . $appt['appointment_time']);
+    $apptTimestamp = strtotime($row['appointment_date'] . ' ' . $row['appointment_time']);
     if (($apptTimestamp - time()) <= 7200) {
         return false;
     }
 
-    $update = $conn->prepare(
-        "UPDATE appointments
-         SET status = 'Cancelled'
-         WHERE appointment_id = ? AND patient_id = ?"
-    );
-
-    $update->bind_param("ii", $appointment_id, $patient_id);
-    return $update->execute();
+    $upd = $conn->prepare("UPDATE appointments SET status = 'Cancelled' WHERE appointment_id = ? AND patient_id = ?");
+    $upd->bind_param("ii", $appointment_id, $patient_id);
+    return $upd->execute() && $upd->affected_rows > 0;
 }
 
-function markAppointmentPaidAndCheckedIn($conn, $appointment_id, $default_amount = 500.00) {
-    $check = $conn->prepare("SELECT payment_id FROM payments WHERE appointment_id = ? LIMIT 1");
-    $check->bind_param("i", $appointment_id);
-    $check->execute();
-    $res = $check->get_result();
-
-    if ($res && $res->num_rows > 0) {
-        $payStmt = $conn->prepare("UPDATE payments SET payment_status = 'Paid' WHERE appointment_id = ?");
-        $payStmt->bind_param("i", $appointment_id);
-        $payStmt->execute();
-    } else {
-        $status = 'Paid';
-        $payStmt = $conn->prepare("INSERT INTO payments (appointment_id, amount, payment_status) VALUES (?, ?, ?)");
-        $payStmt->bind_param("ids", $appointment_id, $default_amount, $status);
-        $payStmt->execute();
-    }
-
-    $apptStmt = $conn->prepare("UPDATE appointments SET status = 'Completed' WHERE appointment_id = ?");
-    $apptStmt->bind_param("i", $appointment_id);
-    return $apptStmt->execute();
-}
-
-function hasDuplicateBooking($conn, $email, $phone, $doctor_id, $date) {
-    $stmt = $conn->prepare(
-        "SELECT a.appointment_id
-         FROM appointments a
-         INNER JOIN patients p ON a.patient_id = p.patient_id
-         WHERE a.doctor_id = ?
-           AND a.appointment_date = ?
-           AND a.status != 'Cancelled'
-           AND (p.email = ? OR p.phone = ?)
-         LIMIT 1"
-    );
-
-    if (!$stmt) {
+function markAppointmentPaidAndCheckedIn(mysqli $conn, int $appointment_id, float $amount = 500.00): bool {
+    $stmt = $conn->prepare("UPDATE appointments SET status = 'Completed' WHERE appointment_id = ?");
+    $stmt->bind_param("i", $appointment_id);
+    if (!$stmt->execute()) {
         return false;
     }
 
-    $stmt->bind_param("isss", $doctor_id, $date, $email, $phone);
-    $stmt->execute();
-    $result = $stmt->get_result();
-
-    return ($result && $result->num_rows > 0);
+    $payStmt = $conn->prepare("
+        INSERT INTO payments (appointment_id, amount, payment_status, paid_at)
+        VALUES (?, ?, 'Paid', NOW())
+        ON DUPLICATE KEY UPDATE payment_status = 'Paid', paid_at = NOW()
+    ");
+    $payStmt->bind_param("id", $appointment_id, $amount);
+    return $payStmt->execute();
 }
-?>

@@ -100,10 +100,7 @@ require_once 'includes/header.php';
     <div class="relative z-10 w-full max-w-7xl mx-auto px-6 sm:px-10 py-14 md:py-20 flex justify-center">
         <!-- Centered Frosted White Card -->
         <div class="w-full max-w-2xl text-center space-y-6 bg-white/85 backdrop-blur-md p-7 sm:p-10 rounded-3xl shadow-lg border border-white/60">
-            <div class="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-semibold">
-                <span class="w-2 h-2 rounded-full bg-emerald-600"></span>
-                Trusted Care. Better Health.
-            </div>
+           
 
             <h1 class="text-4xl sm:text-5xl lg:text-6xl font-extrabold tracking-tight text-slate-900 leading-[1.1]">
                 Your Health,<br>
@@ -174,8 +171,11 @@ require_once 'includes/header.php';
                                     <div class="flex items-center justify-between text-xs sm:text-sm bg-slate-50 px-3.5 py-2 rounded-lg">
                                         <div>
                                             <div class="font-semibold text-slate-800"><?= htmlspecialchars($doc['name']) ?></div>
-                                            <a href="tel:<?= preg_replace('/[^0-9+]/', '', $doc['phone']) ?>" class="text-[11px] text-emerald-700 hover:underline no-underline">
-                                                📞 <?= htmlspecialchars($doc['phone']) ?>
+                                            <a href="tel:<?= preg_replace('/[^0-9+]/', '', $doc['phone']) ?>" class="inline-flex items-center gap-1 text-[11px] text-emerald-700 hover:underline no-underline mt-0.5">
+                                                <svg class="w-3.5 h-3.5 fill-current shrink-0" viewBox="0 0 24 24" aria-hidden="true">
+                                                    <path d="M6.62 10.79c1.44 2.83 3.76 5.14 6.59 6.59l2.2-2.2c.27-.27.67-.36 1.02-.24 1.12.37 2.33.57 3.57.57.55 0 1 .45 1 1V20c0 .55-.45 1-1 1-9.39 0-17-7.61-17-17 0-.55.45-1 1-1h3.5c.55 0 1 .45 1 1 0 1.25.2 2.45.57 3.57.11.35.03.74-.25 1.02l-2.2 2.2z"/>
+                                                </svg>
+                                                <span><?= htmlspecialchars($doc['phone']) ?></span>
                                             </a>
                                         </div>
                                         <span class="text-emerald-600 font-semibold">₱500</span>

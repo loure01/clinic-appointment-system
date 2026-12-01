@@ -13,21 +13,37 @@ function sendClinicPassEmail($ticket) {
     $passNumber    = str_pad($ticket['id'], 4, '0', STR_PAD_LEFT);
     $friendlyDate  = date('l, F j, Y', strtotime($ticket['date']));
     $paymentStatus = $ticket['payment_status'] ?? 'Pay at Clinic';
+    $isReminder    = !empty($ticket['is_reminder']);
+
+    $badgeText   = $isReminder ? 'APPOINTMENT REMINDER' : 'CONFIRMED CLINIC PASS';
+    $introText   = $isReminder
+        ? 'This is a friendly reminder of your upcoming consultation at Holy Clinic. Please arrive 10–15 minutes early and present this pass at the reception desk.'
+        : 'Your consultation schedule is confirmed. Present this pass at the clinic reception desk upon arrival.';
+    $subjectLine = $isReminder
+        ? "Appointment Reminder: Pass #{$passNumber} ({$friendlyDate})"
+        : "Clinic Pass #{$passNumber} - Confirmed ({$friendlyDate})";
 
     $protocol  = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off') ? "https" : "http";
     $host      = $_SERVER['HTTP_HOST'];
     $magicLink = "{$protocol}://{$host}/patient/my_appointments?email=" . urlencode($ticket['email']);
     $gcalUrl   = "{$protocol}://{$host}/add_to_calendar.php?id=" . (int)$ticket['id'];
 
+    // Path to your calendar-check.svg file (adjust folder if needed, e.g., /../images/calendar-check.svg)
+    $calendarIconPath = __DIR__ . '/../images/calendar-check.svg';
+    $hasCalendarIcon  = file_exists($calendarIconPath);
+    $calendarIconHtml = $hasCalendarIcon
+        ? "<img src='cid:calendar_check_icon' alt='' width='16' height='16' style='width: 16px; height: 16px; vertical-align: -3px; margin-right: 6px; display: inline-block; border: 0;'>"
+        : "";
+
     $htmlBody = "
     <div style='font-family: Segoe UI, Arial, sans-serif; max-width: 560px; margin: 0 auto; border: 1px solid #d1fae5; border-radius: 14px; overflow: hidden; background: #ffffff;'>
         <div style='background: #064e3b; color: #ffffff; padding: 24px; text-align: center;'>
-            <div style='font-size: 12px; letter-spacing: 1px; color: #6ee7b7; font-weight: 700;'>CONFIRMED CLINIC PASS</div>
+            <div style='font-size: 12px; letter-spacing: 1px; color: #6ee7b7; font-weight: 700;'>{$badgeText}</div>
             <h1 style='margin: 6px 0 0 0; font-size: 26px;'>Pass #{$passNumber}</h1>
         </div>
         <div style='padding: 24px; color: #1e293b;'>
             <p style='margin-top: 0;'>Hi <strong>" . htmlspecialchars($ticket['patient']) . "</strong>,</p>
-            <p style='color: #475569; font-size: 14px;'>Your consultation schedule is confirmed. Present this pass at the clinic reception desk upon arrival.</p>
+            <p style='color: #475569; font-size: 14px;'>{$introText}</p>
             
             <div style='background: #f8fafc; border: 1px dashed #10b981; border-radius: 10px; padding: 16px; margin: 20px 0;'>
                 <table style='width: 100%; font-size: 14px; border-collapse: collapse;'>
@@ -56,7 +72,7 @@ function sendClinicPassEmail($ticket) {
 
             <div style='text-align: center; margin-top: 24px;'>
                 <a href='{$gcalUrl}' style='display: inline-block; background: #059669; color: #ffffff; text-decoration: none; padding: 12px 20px; border-radius: 8px; font-weight: 700; font-size: 14px; margin: 4px;'>
-                    📅 Add to Google Calendar
+                    {$calendarIconHtml}Add to Google Calendar
                 </a>
                 <a href='{$magicLink}' style='display: inline-block; background: #ffffff; color: #064e3b; border: 1px solid #064e3b; text-decoration: none; padding: 11px 20px; border-radius: 8px; font-weight: 700; font-size: 14px; margin: 4px;'>
                     Manage / Cancel Visit
@@ -88,8 +104,12 @@ function sendClinicPassEmail($ticket) {
         $mail->setFrom('christemae.castillon@hcdc.edu.ph', 'Clinic Appointment System');
         $mail->addAddress($ticket['email'], $ticket['patient']);
 
+        if ($hasCalendarIcon) {
+            $mail->addEmbeddedImage($calendarIconPath, 'calendar_check_icon', 'calendar-check.svg', 'base64', 'image/svg+xml');
+        }
+
         $mail->isHTML(true);
-        $mail->Subject = "Clinic Pass #{$passNumber} - Confirmed ({$friendlyDate})";
+        $mail->Subject = $subjectLine;
         $mail->Body    = $htmlBody;
 
         return $mail->send();

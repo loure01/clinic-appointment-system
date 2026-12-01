@@ -212,7 +212,7 @@ require_once 'includes/header.php';
                             <span>Specialist</span>
                             <div style="text-align: right;">
                                 <strong id="sumDoctor">—</strong>
-                                <div id="sumDoctorPhone" style="font-size: 0.78rem; color: #059669; font-weight: 600;"></div>
+                                <div id="sumDoctorPhone" style="font-size: 0.78rem; color: #059669; font-weight: 600; display: inline-flex; align-items: center; justify-content: flex-end; gap: 4px; margin-top: 2px;"></div>
                             </div>
                         </div>
                         <div class="summary-row">
@@ -311,7 +311,12 @@ require_once 'includes/header.php';
                         <div style="text-align: right;">
                             <strong><?= htmlspecialchars($booked_ticket['doctor']) ?> (<?= htmlspecialchars($booked_ticket['dept']) ?>)</strong>
                             <?php if (!empty($booked_ticket['doctor_phone'])): ?>
-                                <div style="font-size: 0.78rem; color: #059669;">📞 <?= htmlspecialchars($booked_ticket['doctor_phone']) ?></div>
+                                <div style="font-size: 0.78rem; color: #059669; display: inline-flex; align-items: center; justify-content: flex-end; gap: 4px; margin-top: 2px;">
+                                    <svg style="width: 13px; height: 13px; fill: currentColor; flex-shrink: 0;" viewBox="0 0 24 24" aria-hidden="true">
+                                        <path d="M6.62 10.79c1.44 2.83 3.76 5.14 6.59 6.59l2.2-2.2c.27-.27.67-.36 1.02-.24 1.12.37 2.33.57 3.57.57.55 0 1 .45 1 1V20c0 .55-.45 1-1 1-9.39 0-17-7.61-17-17 0-.55.45-1 1-1h3.5c.55 0 1 .45 1 1 0 1.25.2 2.45.57 3.57.11.35.03.74-.25 1.02l-2.2 2.2z"/>
+                                    </svg>
+                                    <span><?= htmlspecialchars($booked_ticket['doctor_phone']) ?></span>
+                                </div>
                             <?php endif; ?>
                         </div>
                     </div>
@@ -333,6 +338,8 @@ require_once 'includes/header.php';
 
 <script>
 document.addEventListener('DOMContentLoaded', () => {
+    const muiPhoneSvg = '<svg style="width:13px; height:13px; fill:currentColor; flex-shrink:0;" viewBox="0 0 24 24" aria-hidden="true"><path d="M6.62 10.79c1.44 2.83 3.76 5.14 6.59 6.59l2.2-2.2c.27-.27.67-.36 1.02-.24 1.12.37 2.33.57 3.57.57.55 0 1 .45 1 1V20c0 .55-.45 1-1 1-9.39 0-17-7.61-17-17 0-.55.45-1 1-1h3.5c.55 0 1 .45 1 1 0 1.25.2 2.45.57 3.57.11.35.03.74-.25 1.02l-2.2 2.2z"/></svg>';
+
     const deptSelect = document.getElementById('deptFilterSelect');
     if (deptSelect && deptSelect.value !== 'all') {
         deptSelect.dispatchEvent(new Event('change'));
@@ -354,8 +361,8 @@ document.addEventListener('DOMContentLoaded', () => {
                     if (matchedDoc.phone) {
                         const phoneLink = document.createElement('a');
                         phoneLink.href = 'tel:' + matchedDoc.phone.replace(/[^0-9+]/g, '');
-                        phoneLink.textContent = '📞 ' + matchedDoc.phone;
-                        phoneLink.style.cssText = 'display:block; font-size:0.73rem; font-weight:600; color:#059669; text-decoration:none; margin-top:3px;';
+                        phoneLink.innerHTML = muiPhoneSvg + '<span>' + matchedDoc.phone + '</span>';
+                        phoneLink.style.cssText = 'display:inline-flex; align-items:center; justify-content:center; gap:4px; font-size:0.73rem; font-weight:600; color:#059669; text-decoration:none; margin-top:3px;';
                         th.appendChild(phoneLink);
                     }
                     if (preselectDoctorId > 0 && parseInt(matchedDoc.doctor_id, 10) === preselectDoctorId) {
@@ -380,7 +387,7 @@ document.addEventListener('DOMContentLoaded', () => {
                     const docObj = doctorsList.find(d => parseInt(d.doctor_id, 10) === docId);
                     const phoneEl = document.getElementById('sumDoctorPhone');
                     if (phoneEl) {
-                        phoneEl.textContent = (docObj && docObj.phone) ? '📞 ' + docObj.phone : '';
+                        phoneEl.innerHTML = (docObj && docObj.phone) ? muiPhoneSvg + '<span>' + docObj.phone + '</span>' : '';
                     }
                 }, 30);
             });

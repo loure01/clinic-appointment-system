@@ -28,12 +28,14 @@ function sendClinicPassEmail($ticket) {
     $magicLink = "{$protocol}://{$host}/patient/my_appointments?email=" . urlencode($ticket['email']);
     $gcalUrl   = "{$protocol}://{$host}/add_to_calendar.php?id=" . (int)$ticket['id'];
 
-    // Path to your calendar-check.svg file (adjust folder if needed, e.g., /../images/calendar-check.svg)
-    $calendarIconPath = __DIR__ . '/../images/calendar-check.svg';
-    $hasCalendarIcon  = file_exists($calendarIconPath);
-    $calendarIconHtml = $hasCalendarIcon
-        ? "<img src='cid:calendar_check_icon' alt='' width='16' height='16' style='width: 16px; height: 16px; vertical-align: -3px; margin-right: 6px; display: inline-block; border: 0;'>"
-        : "";
+    // Exact Material UI EventAvailableOutlinedIcon SVG (white fill for the emerald button)
+    $eventAvailableSvg = '<svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="#ffffff"><path d="M16.53 11.06 15.47 10l-4.88 4.88-2.12-2.12-1.06 1.06L10.59 17l5.94-5.94zM19 3h-1V1h-2v2H8V1H6v2H5c-1.11 0-1.99.9-1.99 2L3 19c0 1.1.89 2 2 2h14c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2zm0 16H5V8h14v11z"/></svg>';
+
+    // Optional: check if you saved a PNG version in images/event-available.png (best for Gmail)
+    $pngPath = __DIR__ . '/../images/event-available.png';
+    $usePng  = file_exists($pngPath);
+
+    $calendarIconHtml = "<img src='cid:event_available_icon' alt='' width='16' height='16' style='width: 16px; height: 16px; vertical-align: -3px; margin-right: 6px; display: inline-block; border: 0;'>";
 
     $htmlBody = "
     <div style='font-family: Segoe UI, Arial, sans-serif; max-width: 560px; margin: 0 auto; border: 1px solid #d1fae5; border-radius: 14px; overflow: hidden; background: #ffffff;'>
@@ -104,8 +106,11 @@ function sendClinicPassEmail($ticket) {
         $mail->setFrom('christemae.castillon@hcdc.edu.ph', 'Clinic Appointment System');
         $mail->addAddress($ticket['email'], $ticket['patient']);
 
-        if ($hasCalendarIcon) {
-            $mail->addEmbeddedImage($calendarIconPath, 'calendar_check_icon', 'calendar-check.svg', 'base64', 'image/svg+xml');
+        // Embeds PNG if available, otherwise embeds the EventAvailableOutlined SVG directly from string
+        if ($usePng) {
+            $mail->addEmbeddedImage($pngPath, 'event_available_icon', 'event-available.png', 'base64', 'image/png');
+        } else {
+            $mail->addStringEmbeddedImage($eventAvailableSvg, 'event_available_icon', 'event-available.svg', 'base64', 'image/svg+xml');
         }
 
         $mail->isHTML(true);
